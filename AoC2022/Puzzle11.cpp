@@ -2,20 +2,17 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle11_2022_Types
 {
 	struct Monkey
 	{
-		deque<int64_t> Items;
+		deque<int32_t> Items;
 		function<int64_t(int64_t)> Operation;
-		int64_t Div = 0;
-		int64_t ThrowOnTrue = -1;
-		int64_t ThrowOnFalse = -1;
+		int32_t Div = 0;
+		int32_t ThrowOnTrue = -1;
+		int32_t ThrowOnFalse = -1;
 
-		int64_t InspectionCount = 0;
+		int32_t InspectionCount = 0;
 	};
 
 	template <typename CLASS, auto MEMBER>
@@ -30,82 +27,87 @@ namespace Puzzle11_2022_Types
 
 using namespace Puzzle11_2022_Types;
 
-static vector<shared_ptr<Monkey>> ReadMonkeys(istream &input)
+static vector<shared_ptr<Monkey>> ReadMonkeys()
 {
 	vector<shared_ptr<Monkey>> monkeys;
 
 	shared_ptr<Monkey> currentMonkey;
-	for (const string &line : ReadEachLine(input))
+	while (PuzzleInput::NextLine())
 	{
-		if (line.starts_with("Monkey"sv))
-		{
-			currentMonkey = make_shared<Monkey>();
-			monkeys.push_back(currentMonkey);
-		}
-		else if (line.starts_with("  Starting items:"sv))
-		{
-			currentMonkey->Items = ranges::to<deque>(ReadAsVectorOfNumbers(line));
-		}
-		else if (line.starts_with("  Operation: new = old * old"sv))
-		{
-			// Special case because we don't have a generalised eval mechanism and there aren't enough cases to write a full parser for arbitrary expressions
-			currentMonkey->Operation = [](int64_t v) { return v * v; };
-		}
-		else if (line.starts_with("  Operation:"sv))
-		{
-			char operation;
-			int64_t operand;
-			int scanned = sscanf(line.c_str(), "  Operation: new = old %c %lld", &operation, &operand);
-			assert(scanned == 2);
-			(void)scanned;
+		Parse::DiscardExpected("Monkey ");
+		currentMonkey = make_shared<Monkey>();
+		monkeys.push_back(currentMonkey);
+		PuzzleInput::DropLine();
+		PuzzleInput::NextLine();
 
-			switch (operation)
-			{
-			case '+':
-				currentMonkey->Operation = [operand](int64_t v) { return v + operand; };
-				break;
-			case '*':
-				currentMonkey->Operation = [operand](int64_t v) { return v * operand; };
-				break;
-			default:
-				assert(false);
-			}
-		}
-		else if (line.starts_with("  Test:"sv))
+		Parse::DiscardExpected("  Starting items: ");
+		while (PuzzleInput::PeekChar() != '\n')
 		{
-			currentMonkey->Div = ReadFirstNumber(line);
+			currentMonkey->Items.push_back(Parse::GetInt32());
 		}
-		else if (line.starts_with("    If true:"sv))
-		{
-			currentMonkey->ThrowOnTrue = ReadFirstNumber(line);
-		}
-		else if (line.starts_with("    If false:"sv))
-		{
-			currentMonkey->ThrowOnFalse = ReadFirstNumber(line);
-		}
+		PuzzleInput::DropLine();
+		PuzzleInput::NextLine();
+
+        Parse::DiscardExpected("  Operation: new = old ");
+        {
+            array<char, 16> operation;
+            Parse::ReadNonEmptyLine(operation.data(), operation.size());
+            if (operation.data() == "* old"sv)
+            {
+                // Special case because we don't have a generalised eval mechanism and there aren't enough cases to write a full parser for arbitrary expressions
+                currentMonkey->Operation = [](int64_t v) { return v * v; };
+            }
+            else
+            {
+				int opcode = operation[0];
+				int32_t operand = Parse::GetInt32(operation.data());
+                switch (opcode)
+                {
+                case '+':
+                    currentMonkey->Operation = [operand](int64_t v) { return v + operand; };
+                    break;
+                case '*':
+                    currentMonkey->Operation = [operand](int64_t v) { return v * operand; };
+                    break;
+                default:
+                    assert(false);
+                }
+            }
+        }
+		PuzzleInput::NextLine();
+
+		Parse::DiscardExpected("  Test:");
+		currentMonkey->Div = Parse::GetInt32();
+		PuzzleInput::NextLine();
+
+		Parse::DiscardExpected("    If true:");
+		currentMonkey->ThrowOnTrue = Parse::GetInt32();
+		PuzzleInput::NextLine();
+
+		Parse::DiscardExpected("    If false:");
+		currentMonkey->ThrowOnFalse = Parse::GetInt32();
+		PuzzleInput::NextLine();
 	}
 
 	return monkeys;
 }
 
-static void Puzzle11_A(const string& filename)
+void Puzzle11_A_2022()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const int32_t rounds = 20;
 
-	vector<shared_ptr<Monkey>> monkeys = ReadMonkeys(input);
+	vector<shared_ptr<Monkey>> monkeys = ReadMonkeys();
 
-	for (int64_t i = 0; i < 20; i++)
+	for (int32_t i = 0; i < rounds; i++)
 	{
 		for (const shared_ptr<Monkey> &m : monkeys)
 		{
 			while (!m->Items.empty())
 			{
-				int64_t itemWorry = m->Items.front();
+				int32_t itemWorry = m->Items.front();
 				m->Items.pop_front();
 
-				itemWorry = m->Operation(itemWorry); // As monkey inspects item
+				itemWorry = static_cast<int32_t>(m->Operation(itemWorry)); // As monkey inspects item
 
 				m->InspectionCount++;
 
@@ -124,39 +126,39 @@ static void Puzzle11_A(const string& filename)
 		}
 	}
 
-	vector<int64_t> topTwo = monkeys | views::transform(GetMember<Monkey, &Monkey::InspectionCount>{}) | ranges::to<vector>();
-	ranges::sort(topTwo);
-	ranges::reverse(topTwo);
+	vector<int32_t> results;
+	ranges::copy(monkeys | views::transform(GetMember<Monkey, &Monkey::InspectionCount>{}), back_inserter(results));
+	ranges::make_heap(results);
 
-	int64_t answer = topTwo[0] * topTwo[1];
+	int32_t answer = results.front();
+	ranges::pop_heap(results);
+	answer *= results.front();
 
-	printf("[2022] Puzzle11_A: %" PRId64 "\n", answer);
+	PuzzleOutput::Submit(2022, 11, 1, answer);
 }
 
-static void Puzzle11_B(const string& filename)
+void Puzzle11_B_2022()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const int32_t rounds = 10000;
 
-	vector<shared_ptr<Monkey>> monkeys = ReadMonkeys(input);
+	vector<shared_ptr<Monkey>> monkeys = ReadMonkeys();
 
-	int64_t reduction = ranges::fold_left(monkeys | views::transform(GetMember<Monkey, &Monkey::Div>{}), 1, multiplies{});
+	int32_t reduction = ranges::fold_left(monkeys | views::transform(GetMember<Monkey, &Monkey::Div>{}), 1, multiplies{});
 
-	for (int64_t i = 0; i < 10000; i++)
+	for (int32_t i = 0; i < rounds; i++)
 	{
 		for (const shared_ptr<Monkey> &m : monkeys)
 		{
 			while (!m->Items.empty())
 			{
-				int64_t itemWorry = m->Items.front();
+				int64_t itemWorry64 = m->Items.front();
 				m->Items.pop_front();
 
-				itemWorry = m->Operation(itemWorry); // As monkey inspects item
+				itemWorry64 = m->Operation(itemWorry64); // As monkey inspects item
 
 				m->InspectionCount++;
 
-				itemWorry = itemWorry % reduction; // After inspection is complete
+				int32_t itemWorry = static_cast<int32_t>(itemWorry64 % reduction); // After inspection is complete
 
 				bool test = (itemWorry % m->Div) == 0;
 				if (test)
@@ -171,27 +173,13 @@ static void Puzzle11_B(const string& filename)
 		}
 	}
 
-	vector<int64_t> topTwo = monkeys | views::transform(GetMember<Monkey, &Monkey::InspectionCount>{}) | ranges::to<vector>();
-	ranges::sort(topTwo);
-	ranges::reverse(topTwo);
+	vector<int32_t> results;
+	ranges::copy(monkeys | views::transform(GetMember<Monkey, &Monkey::InspectionCount>{}), back_inserter(results));
+	ranges::make_heap(results);
 
-	int64_t answer = topTwo[0] * topTwo[1];
+	int64_t answer = results.front();
+	ranges::pop_heap(results);
+	answer *= results.front();
 
-	printf("[2022] Puzzle11_B: %" PRId64 "\n", answer);
-}
-
-void Puzzle11_A_2022()
-{
-	Puzzle11_A(R"(z:\AoCInput\2022\Puzzle11.txt)");
-
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2022, 11, 1, answer);
-}
-
-void Puzzle11_B_2022()
-{
-	Puzzle11_B(R"(z:\AoCInput\2022\Puzzle11.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2022, 11, 2, answer);
 }
