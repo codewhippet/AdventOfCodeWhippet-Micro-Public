@@ -2,9 +2,6 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle12_2022_Types
 {
 }
@@ -21,78 +18,116 @@ static bool CanDescend(char from, char to)
 	return (to - from >= -1);
 }
 
-static int64_t ShortestPath(const ArrayMap2D &heights, const Point2 &startAt, char lookingFor, bool (*heightCheck)(char, char))
+static int32_t ShortestPath(const uArrayMap2D& heights, const Vec2Int& startAt, char lookingFor, bool (*heightCheck)(char, char))
 {
-	vector<pair<Point2, int64_t>> searchQueue{ { startAt, 0 } };
-	set<Point2> visited;
-	for (size_t i = 0; i < searchQueue.size(); i++)
+	const size_t maxQueueSize = 64;
+
+	array<vector<Vec2Int>, 2> queues;
+	queues[0].reserve(maxQueueSize);
+	queues[1].reserve(maxQueueSize);
+	queues[0].push_back(startAt);
+
+	MaxValue<size_t> maxQ;
+
+	uArrayMap2D queued(uArrayMap2DOptions::CloneAsNull, heights);
+	queued(startAt) = 1;
+
+	for (int32_t steps = 0; steps < numeric_limits<int32_t>::max(); steps++)
 	{
-		const auto [currentPos, currentSteps] = searchQueue[i];
-		if (visited.insert(currentPos).second == false)
-			continue;
+		const vector<Vec2Int>& currentQueue = queues[steps & 1];
+		if (currentQueue.empty())
+			break;
 
-		if (heights(currentPos) == lookingFor)
-			return currentSteps;
+		maxQ.Update(currentQueue.size());
 
-		for (const Point2 &dir : Point2::CardinalDirections())
+		vector<Vec2Int>& nextQueue = queues[1 - (steps & 1)];
+		nextQueue.clear();
+		for (const Vec2Int& current : currentQueue)
 		{
-			const Point2 neighbour = currentPos + dir;
-			if (heights.IsInside(neighbour) && heightCheck(heights(currentPos), heights(neighbour)))
+			char currentHeight = heights(current);
+			if (currentHeight == lookingFor)
+				return steps;
+
+			for (const Vec2Int& dir : Vec2Int::CardinalDirections())
 			{
-				searchQueue.push_back({ neighbour, currentSteps + 1 });
+				Vec2Int neighbour = current + dir;
+				if (queued(neighbour))
+					continue;
+
+				char neighbourHeight = heights(neighbour);
+				if ((*heightCheck)(currentHeight, neighbourHeight))
+				{
+					nextQueue.push_back(neighbour);
+					queued(neighbour) = 1;
+				}
 			}
 		}
 	}
+
 	return -1;
-}
-
-static void Puzzle12_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	ArrayMap2D heights = ReadArrayMap(input);
-	Point2 start = (heights.Grid() | views::filter([](const auto &p) { return p.second == 'S'; })).front().first;
-	Point2 end = (heights.Grid() | views::filter([](const auto &p) { return p.second == 'E'; })).front().first;
-
-	heights(start) = 'a';
-
-	int64_t answer = ShortestPath(heights, start, 'E', &CanClimb);
-
-	printf("[2022] Puzzle12_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle12_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	ArrayMap2D heights = ReadArrayMap(input);
-	Point2 start = (heights.Grid() | views::filter([](const auto &p) { return p.second == 'S'; }) | ranges::to<vector>()).front().first;
-	Point2 end = (heights.Grid() | views::filter([](const auto &p) { return p.second == 'E'; }) | ranges::to<vector>()).front().first;
-
-	heights(start) = 'a';
-	heights(end) = 'z';
-
-	int64_t answer = ShortestPath(heights, end, 'a', &CanDescend);
-
-	printf("[2022] Puzzle12_B: %" PRId64 "\n", answer);
 }
 
 void Puzzle12_A_2022()
 {
-	Puzzle12_A(R"(z:\AoCInput\2022\Puzzle12.txt)");
+	MemArenaConfig cfg;
+	cfg.LargeBlockRegionSize = 12 * 1024;
 
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2022, 12, 1, answer);
+	MemArena_Configure(cfg);
+	{
+		uArrayMap2D heights = ReaduArrayMap();
+
+		Vec2Int start, end;
+		for (const auto& p : heights.Grid())
+		{
+			switch (p.second)
+			{
+			case 'S':
+				start = p.first;
+				break;
+			case 'E':
+				end = p.first;
+				break;
+			}
+		}
+
+		heights(start) = 'a';
+
+		int32_t answer = ShortestPath(heights, start, 'E', &CanClimb);
+
+		PuzzleOutput::Submit(2022, 12, 1, answer);
+	}
+	MemArena_Reset();
 }
 
 void Puzzle12_B_2022()
 {
-	Puzzle12_B(R"(z:\AoCInput\2022\Puzzle12.txt)");
+	MemArenaConfig cfg;
+	cfg.LargeBlockRegionSize = 12 * 1024;
 
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2022, 12, 2, answer);
+	MemArena_Configure(cfg);
+	{
+		uArrayMap2D heights = ReaduArrayMap();
+		
+		Vec2Int start, end;
+		for (const auto& p : heights.Grid())
+		{
+			switch (p.second)
+			{
+			case 'S':
+				start = p.first;
+				break;
+			case 'E':
+				end = p.first;
+				break;
+			}
+		}
+
+		heights(start) = 'a';
+		heights(end) = 'z';
+
+		int32_t answer = ShortestPath(heights, end, 'a', &CanDescend);
+
+		PuzzleOutput::Submit(2022, 12, 2, answer);
+	}
+	MemArena_Reset();
 }
