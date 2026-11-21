@@ -2,202 +2,246 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle13_2022_Types
 {
 	struct Node
 	{
-		bool IsValue;
-		int64_t Value = -1;
-		vector<shared_ptr<Node>> List;
+		int32_t Value = -1;
+		vector<const Node*> List;
+
+		bool IsValue() const
+		{
+			return Value > 0;
+		}
 	};
 
-	static regex StartsWithNumber{ R"((\d+).*)" };
+	class NodePool
+	{
+	public:
+		NodePool(size_t maxPoolSize)
+			: Pool(maxPoolSize)
+		{
+		}
+
+		Node* Allocate()
+		{
+			return &Pool[Used++];
+		}
+
+	private:
+		vector<Node> Pool;
+		size_t Used = 0;
+	};
+
+	struct CompareState
+	{
+		const Node* Left;
+		const Node* Right;
+		int32_t ChildIndex;
+	};
 }
 
 using namespace Puzzle13_2022_Types;
 
-static shared_ptr<Node> ParseNode(const string& input, size_t* pos)
+static Node* ParseNode(const vector<char>& input, NodePool* nodes)
 {
-	if (input[*pos] == '[')
+	const size_t expectedStackDepth = 8;
+
+	vector<Node*> buildStack;
+	buildStack.reserve(expectedStackDepth);
+
+	const char* c = input.data();
+	assert(*c == '[');
+	Node* root = nodes->Allocate();
+	buildStack.push_back(root);
+	c++;
+	
+	while (*c)
 	{
-		shared_ptr<Node> newList{ new Node{ .IsValue = false } };
-		(*pos)++;
-
-		while (true)
+		switch (*c)
 		{
-			if (input[*pos] == ']')
+		case '[':
 			{
-				(*pos)++;
-				return newList;
+				Node* newList = nodes->Allocate();
+				buildStack.back()->List.push_back(newList);
+				buildStack.push_back(newList);
+				c++;
 			}
+			break;
 
-			if (input[*pos] == ',')
-				(*pos)++;
+		case ']':
+			{
+				buildStack.pop_back();
+				c++;
+			}
+			break;
 
-			newList->List.push_back(ParseNode(input, pos));
+		case ',':
+			{
+				c++;
+			}
+			break;
+
+		default:
+			{
+				assert(isdigit(*c));
+
+				int32_t value = 0;
+				while (isdigit(*c))
+				{
+					value = (value * 10) + (*c - '0');
+					c++;
+				}
+
+				Node* newValue = nodes->Allocate();
+				newValue->Value = value;
+				buildStack.back()->List.push_back(newValue);
+			}
 		}
 	}
-	else
-	{
-		shared_ptr<Node> newValue{ new Node{ .IsValue = true } };
 
-		smatch m;
-		string restOfString = input.substr(*pos);
-		bool matched = regex_match(restOfString, m, StartsWithNumber);
-		assert(matched);
-		(void)matched;
-
-		newValue->Value = atoll(m[1].str().c_str());
-
-		*pos += m[1].str().size();
-
-		return newValue;
-	}
+	assert(buildStack.empty());
+	return root;
 }
 
-static int64_t Compare(const shared_ptr<Node>& left, const shared_ptr<Node>& right)
+static int32_t Compare(const Node* left, const Node* right, NodePool* nodes)
 {
-	if (left->IsValue && right->IsValue)
-	{
-		return left->Value - right->Value;
-	}
+	const size_t expectedStackDepth = 8;
+	vector<CompareState> stack;
+	stack.reserve(expectedStackDepth);
 
-	if (left->IsValue == false && right->IsValue == false)
+	stack.push_back({ left, right, 0 });
+	while (stack.size() > 0)
 	{
-		for (size_t i = 0; i < max(left->List.size(), right->List.size()); i++)
+		CompareState& topOfStack = stack.back();
+
+		// Both values: compare values
+		if (topOfStack.Left->IsValue() && topOfStack.Right->IsValue())
 		{
-			// Left ran out of elements?
-			if (i >= left->List.size())
+			if (topOfStack.Left->Value == topOfStack.Right->Value)
+			{
+				stack.pop_back();
+				continue;
+			}
+
+			return topOfStack.Left->Value - topOfStack.Right->Value;
+		}
+
+		// Both lists: compare elements
+		if (!topOfStack.Left->IsValue() && !topOfStack.Right->IsValue())
+		{
+			bool leftFinished = topOfStack.Left->List.size() <= topOfStack.ChildIndex;
+			bool rightFinished = topOfStack.Right->List.size() <= topOfStack.ChildIndex;
+
+			// Same number of elements
+			if (leftFinished && rightFinished)
+			{
+				stack.pop_back();
+				continue;
+			}
+
+			// Left ran out of elements first?
+			if (leftFinished && !rightFinished)
 				return -1;
 
-			// Right ran out of elements?
-			if (i >= right->List.size())
+			// Right ran out of elements first?
+			if (rightFinished && !leftFinished)
 				return 1;
 
 			// Diff the elements
-			int64_t compareElement = Compare(left->List[i], right->List[i]);
-			if (compareElement != 0)
-				return compareElement;
+			int32_t childIndex = topOfStack.ChildIndex++;
+			stack.push_back({ topOfStack.Left->List[childIndex], topOfStack.Right->List[childIndex], 0 });
+			continue;
 		}
 
-		return 0;
-	}
-
-	if (left->IsValue)
-	{
-		shared_ptr<Node> newLeft{ new Node{ .IsValue = false } };
-		newLeft->List.push_back(left);
-		return Compare(newLeft, right);
-	}
-
-	assert(right->IsValue);
-	shared_ptr<Node> newRight{ new Node{ .IsValue = false } };
-	newRight->List.push_back(right);
-	return Compare(left, newRight);
-}
-
-static string NodeToString(const shared_ptr<Node>& n)
-{
-	if (n->IsValue)
-	{
-		return std::to_string(n->Value);
-	}
-
-	string output = "[";
-
-	for (int64_t i = 0; i < (int64_t)n->List.size() - 1; i++)
-	{
-		output += NodeToString(n->List[i]);
-		output += ',';
-	}
-
-	if (n->List.size() > 0)
-	{
-		output += NodeToString(n->List.back());
-	}
-
-	return output + "]";
-}
-
-static void Puzzle13_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	int64_t answer = 0;
-
-	vector<string> lines = ReadAllLines(input);
-	for (size_t i = 0; i < lines.size(); i += 3)
-	{
-		const size_t pairIndex = (i / 3) + 1;
-
-		size_t pos = 0;
-		shared_ptr<Node> left = ParseNode(lines[i + 0], &pos);
-
-        pos = 0;
-        shared_ptr<Node> right = ParseNode(lines[i + 1], &pos);
-
-		if (Compare(left, right) < 0)
+		if (topOfStack.Left->IsValue())
 		{
-			answer += pairIndex;
+			Node* newLeft = nodes->Allocate();
+			newLeft->List.push_back(topOfStack.Left);
+
+			const Node* oldRight = topOfStack.Right;
+			stack.back() = { newLeft, oldRight, 0 };
+			continue;
 		}
-    }
 
-	printf("[2022] Puzzle13_A: %" PRId64 "\n", answer);
-}
+		assert(topOfStack.Right->IsValue());
+		Node* newRight = nodes->Allocate();
+		newRight->List.push_back(topOfStack.Right);
 
-static void Puzzle13_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	size_t pos = 0;
-
-	vector<shared_ptr<Node>> nodes;
-	for (const string& line : ReadEachLine(input))
-	{
-		if (line.size() > 0)
-		{
-			pos = 0;
-			nodes.push_back(ParseNode(line, &pos));
-		}
+		const Node* oldLeft = topOfStack.Left;
+		stack.back() = { oldLeft, newRight, 0 };
 	}
 
-	pos = 0;
-	nodes.push_back(ParseNode("[[2]]", &pos));
-
-	pos = 0;
-	nodes.push_back(ParseNode("[[6]]", &pos));
-
-	ranges::sort(nodes, [](const shared_ptr<Node> &a, const shared_ptr<Node> &b) { return Compare(a, b) < 0; });
-
-	vector<string> printedNodes = nodes | views::transform(NodeToString) | ranges::to<vector>();
-
-	auto packetOne = ranges::find(printedNodes, "[[2]]");
-	auto packetTwo = ranges::find(printedNodes, "[[6]]");
-
-	int64_t answer = (distance(printedNodes.begin(), packetOne) + 1) * (distance(printedNodes.begin(), packetTwo) + 1);
-
-	printf("[2022] Puzzle13_B: %" PRId64 "\n", answer);
+	return 0;
 }
 
 void Puzzle13_A_2022()
 {
-	Puzzle13_A(R"(z:\AoCInput\2022\Puzzle13.txt)");
+	const size_t maxLineLength = 256;
+	const size_t expectedMaxNodes = 200;
 
 	int32_t answer = 0;
+
+	vector<char> line(maxLineLength);
+
+	int32_t pairIndex = 1;
+	while (PuzzleInput::NextLine())
+	{
+		NodePool nodes(expectedMaxNodes);
+
+		Parse::ReadNonEmptyLine(line.data(), line.size());
+		Node* left = ParseNode(line, &nodes);
+
+		Parse::ReadNonEmptyLine(line.data(), line.size());
+		Node* right = ParseNode(line, &nodes);
+
+		if (Compare(left, right, &nodes) < 0)
+		{
+			answer += pairIndex;
+		}
+
+		pairIndex++;
+    }
+
 	PuzzleOutput::Submit(2022, 13, 1, answer);
 }
 
 void Puzzle13_B_2022()
 {
-	Puzzle13_B(R"(z:\AoCInput\2022\Puzzle13.txt)");
+	const size_t maxLineLength = 256;
+	const size_t constantNodeCount = 8;
+	const size_t dynamicNodeCount = 128;
 
-	int32_t answer = 0;
+	NodePool constantNodes(constantNodeCount);
+
+	Node* two = ParseNode({ '[', '[', '2', ']', ']', '\0' }, &constantNodes);
+	Node* six = ParseNode({ '[', '[', '6', ']', ']', '\0' }, &constantNodes);
+
+	vector<char> line(maxLineLength);
+
+	int32_t lessThanTwo = 0;
+	int32_t lessThanSix = 0;
+	while (PuzzleInput::NextLine())
+	{
+		int32_t lineLength = Parse::ReadLine(line.data(), line.size());
+		if (lineLength > 0)
+		{
+			NodePool dynamicNodes(dynamicNodeCount);
+
+			Node* node = ParseNode(line, &dynamicNodes);
+
+			if (Compare(node, two, &dynamicNodes) < 0)
+				lessThanTwo++;
+
+			if (Compare(node, six, &dynamicNodes) < 0)
+				lessThanSix++;
+		}
+	}
+
+	int32_t twoPos = lessThanTwo + 1;
+	int32_t sixPos = lessThanSix + 2;
+
+	int32_t answer = twoPos * sixPos;
+
 	PuzzleOutput::Submit(2022, 13, 2, answer);
 }
