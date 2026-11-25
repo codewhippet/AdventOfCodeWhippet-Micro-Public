@@ -1,48 +1,38 @@
 #include "stdafx.h"
-#include <generator>
 
 using namespace std;
-
-static string_view dummy =
-R"()";
 
 namespace Puzzle15_2022_Types
 {
 	struct Sensor
 	{
-		Point2 Position;
-		Point2 NearestBeacon;
-		int64_t Range;
+		Vec2Int Position;
+		Vec2Int NearestBeacon;
+		int32_t Range;
 	};
 
 	struct Range
 	{
-		int64_t First;
-		int64_t Last;
-	};
+		int32_t Begin;
+		int32_t End;
 
-	template <typename CLASS, auto MEMBER>
-	struct GetMember
-	{
-		auto operator()(const CLASS &c) const
-		{
-			return c.*MEMBER;
-		}
+		auto operator<=>(const Range&) const = default;
 	};
 }
 
 using namespace Puzzle15_2022_Types;
 
-static vector<Sensor> CreateSensors(istream& input)
+static vector<Sensor> CreateSensors()
 {
+	const size_t expectedNumSensors = 32;
 	vector<Sensor> sensors;
+	sensors.reserve(expectedNumSensors);
 
-	const regex pattern{ R"(Sensor at x=(-?\d+), y=(-?\d+): closest beacon is at x=(-?\d+), y=(-?\d+))" };
-	for (const auto& m : ReadEachLine(input, pattern))
+	while (PuzzleInput::NextLine())
 	{
 		Sensor s;
-		s.Position = Point2{ Utils::ToNumber(m[1]), Utils::ToNumber(m[2]) };
-		s.NearestBeacon = Point2{ Utils::ToNumber(m[3]), Utils::ToNumber(m[4]) };
+		s.Position = Vec2Int{ Parse::GetInt32(), Parse::GetInt32() };
+		s.NearestBeacon = Vec2Int{ Parse::GetInt32(), Parse::GetInt32() };
 		s.Range = ManhattanDistance(s.Position, s.NearestBeacon);
 
 		sensors.push_back(s);
@@ -51,76 +41,7 @@ static vector<Sensor> CreateSensors(istream& input)
 	return sensors;
 }
 
-static generator<Point2> RasteriseLine(Point2 start, const Point2& stop)
-{
-    Point2 diff;
-    if (start.X > stop.X)
-    {
-		diff = Point2{ -1, 0 };
-    }
-    else if (start.X < stop.X)
-    {
-		diff = Point2{ 1, 0 };
-    }
-    else if (start.Y > stop.Y)
-    {
-		diff = Point2{ 0, -1 };
-    }
-    else if (start.Y < stop.Y)
-    {
-		diff = Point2{ 0, 1 };
-    }
-
-    while (start != stop)
-    {
-        co_yield start;
-        start += diff;
-    }
-
-    co_yield stop;
-}
-
-static vector<Range> SplitRanges(const vector<Range>& ranges, const Range& splitter)
-{
-	vector<Range> newRanges;
-
-	for (Range r : ranges)
-	{
-		// Splitter fully contains this range
-		if ((r.First >= splitter.First) && (r.Last <= splitter.Last))
-		{
-			continue;
-		}
-
-		// Splitter bisects this range
-		if ((splitter.First > r.First) && (splitter.Last < r.Last))
-		{
-			Range left{ .First = r.First, .Last = splitter.First - 1 };
-			Range right{ .First = splitter.Last + 1, .Last = r.Last };
-			newRanges.push_back(left);
-			newRanges.push_back(right);
-			continue;
-		}
-
-		// Splitter chops off the left of the range
-		if (splitter.Last < r.Last)
-		{
-			r.First = max(r.First, splitter.Last + 1);
-		}
-
-		// Splitter chops off the right of the range
-		if (splitter.First > r.First)
-		{
-			r.Last = min(r.Last, splitter.First - 1);
-		}
-
-		newRanges.push_back(r);
-	}
-
-	return newRanges;
-}
-
-static bool SensorRangeAtRow(const Sensor& sensor, int64_t row, Range* range)
+static bool SensorRangeAtRow(const Sensor& sensor, int32_t row, Range* range)
 {
 	if (abs(sensor.Position.Y - row) > sensor.Range)
 	{
@@ -128,107 +49,106 @@ static bool SensorRangeAtRow(const Sensor& sensor, int64_t row, Range* range)
 	}
 
 	*range = {};
-	range->First = (sensor.Position.X - sensor.Range) + abs(sensor.Position.Y - row);
-	range->Last = (sensor.Position.X + sensor.Range) - abs(sensor.Position.Y - row);
+	range->Begin = (sensor.Position.X - sensor.Range) + abs(sensor.Position.Y - row);
+	range->End = (sensor.Position.X + sensor.Range) - abs(sensor.Position.Y - row) + 1;
 
-	return range->First <= range->Last;
+	return range->Begin < range->End;
 }
 
-static void Puzzle15_A(const string& filename)
+static vector<Range> MergeRanges(vector<Range> sourceRanges)
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	vector<Range> destRanges;
+	destRanges.reserve(sourceRanges.size());
 
-	vector<Sensor> sensors = CreateSensors(input);
+	ranges::sort(sourceRanges);
 
-	set<Point2> beaconLocations = sensors | views::transform(GetMember<Sensor, &Sensor::NearestBeacon>{}) | ranges::to<set>();
-	set<Point2> sensorLocations = sensors | views::transform(GetMember<Sensor, &Sensor::Position>{}) | ranges::to<set>();
-
-	int64_t minX = ranges::min(sensors | views::transform([](const auto &s) { return s.Position.X - s.Range; }));
-	int64_t maxX = ranges::max(sensors | views::transform([](const auto &s) { return s.Position.X + s.Range; }));
-
-	const int64_t testLine = 2000000;
-
-	int64_t answer = 0;
-	for (Point2 candidatePos : RasteriseLine({ minX, testLine }, { maxX, testLine }))
+	Range currentRange = sourceRanges[0];
+	for (size_t i = 1; i < sourceRanges.size(); i++)
 	{
-		// Ignore beacons we know about
-		if (beaconLocations.contains(candidatePos))
+		const Range& nextRange = sourceRanges[i];
+		if (nextRange.Begin > currentRange.End)
 		{
-			continue;
+			destRanges.push_back(currentRange);
+			currentRange = nextRange;
 		}
-
-		// Can't overlap sensors
-		if (sensorLocations.contains(candidatePos))
+		else
 		{
-			answer++;
-			continue;
-		}
-
-		// Check to see if we're in range of any sensors
-		bool withinRange = ranges::any_of(sensors,
-			[&](const auto& s)
-			{
-				return ManhattanDistance(s.Position, candidatePos) <= s.Range;
-			});
-		if (withinRange)
-		{
-			answer++;
+			currentRange.End = max(currentRange.End, nextRange.End);
 		}
 	}
+	destRanges.push_back(currentRange);
 
-	printf("[2022] Puzzle15_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle15_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<Sensor> sensors = CreateSensors(input);
-
-	Point2 beacon;
-	for (int64_t y = 0; y < 4000000; y++)
-	{
-		vector<Range> validPositions;
-		validPositions.push_back({ .First = 0, .Last = 4000000 });
-
-		for (const Sensor& sensor : sensors)
-		{
-			Range sensorRange;
-			if (SensorRangeAtRow(sensor, y, &sensorRange))
-			{
-				validPositions = SplitRanges(validPositions, sensorRange);
-			}
-		}
-
-		if (validPositions.size() > 0)
-		{
-			beacon.X = validPositions[0].First;
-			beacon.Y = y;
-			break;
-		}
-	}
-
-	int64_t answer = (beacon.X * 4000000) + beacon.Y;
-
-	printf("[2022] Puzzle15_B: %" PRId64 "\n", answer);
+	return destRanges;
 }
 
 void Puzzle15_A_2022()
 {
-	Puzzle15_A(R"(z:\AoCInput\2022\Puzzle15.txt)");
+	const int32_t testLine = 2000000;
+
+	vector<Sensor> sensors = CreateSensors();
+
+	vector<Range> ranges;
+	ranges.reserve(sensors.size());
+	for (const Sensor& sensor : sensors)
+	{
+		Range range;
+		if (SensorRangeAtRow(sensor, testLine, &range))
+		{
+			ranges.push_back(range);
+		}
+	}
+
+	vector<Range> mergedRanges = MergeRanges(ranges);
 
 	int32_t answer = 0;
+	for (const Range& range : mergedRanges)
+	{
+		answer += range.End - range.Begin;
+	}
+
 	PuzzleOutput::Submit(2022, 15, 1, answer);
 }
 
 void Puzzle15_B_2022()
 {
-	Puzzle15_B(R"(z:\AoCInput\2022\Puzzle15.txt)");
+	vector<Sensor> sensors = CreateSensors();
 
-	int32_t answer = 0;
+	vector<int32_t> xDps;
+	vector<int32_t> yDps;
+	for (const auto& sensor : sensors)
+	{
+		Vec2Int farPlane = sensor.Position + Vec2Int{ 1, 0 } * sensor.Range;
+		Vec2Int nearPlane = sensor.Position - Vec2Int{ 1, 0 } * sensor.Range;
+
+		xDps.push_back(farPlane.X + farPlane.Y);
+		xDps.push_back(nearPlane.X + nearPlane.Y);
+
+		yDps.push_back(farPlane.X - farPlane.Y);
+		yDps.push_back(nearPlane.X - nearPlane.Y);
+	}
+
+	ranges::sort(xDps);
+	ranges::sort(yDps);
+
+	Vec2Int beaconDps;
+
+	vector<int32_t> xDiffs;
+	vector<int32_t> yDiffs;
+	for (size_t i = 1; i < xDps.size(); i++)
+	{
+		if ((xDps[i] - xDps[i - 1]) == 2)
+			beaconDps.X = xDps[i] + 1;
+		if ((yDps[i] - yDps[i - 1]) == 2)
+			beaconDps.Y = yDps[i] + 1;
+	}
+
+	Vec2Int beaconLocation;
+	beaconLocation.Y = (beaconDps.X - beaconDps.Y) / 2;
+	beaconLocation.X = beaconDps.X - beaconLocation.Y;
+
+	int64_t answer = 4000000;
+	answer *= beaconLocation.X;
+	answer += beaconLocation.Y;
+
 	PuzzleOutput::Submit(2022, 15, 2, answer);
 }
