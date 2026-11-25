@@ -1,10 +1,6 @@
 #include "stdafx.h"
-#include <generator>
 
 using namespace std;
-
-static string_view dummy =
-R"()";
 
 namespace Puzzle14_2022_Types
 {
@@ -12,181 +8,154 @@ namespace Puzzle14_2022_Types
 
 using namespace Puzzle14_2022_Types;
 
-static generator<Point2> RasteriseLine(Point2 start, const Point2& stop)
+static uArrayMap2D MakeStartingMap(int32_t spoutX, MaxValue<int32_t>* maxY)
 {
-    Point2 diff;
-    if (start.X > stop.X)
-    {
-		diff = Point2{ -1, 0 };
-    }
-    else if (start.X < stop.X)
-    {
-		diff = Point2{ 1, 0 };
-    }
-    else if (start.Y > stop.Y)
-    {
-		diff = Point2{ 0, -1 };
-    }
-    else if (start.Y < stop.Y)
-    {
-		diff = Point2{ 0, 1 };
-    }
+	const int32_t mapHeight = 180;
+	const int32_t mapWidth = (mapHeight * 2) + 1;
+	const Vec2Int mapOffset{ spoutX - mapHeight, 0 };
 
-    while (start != stop)
-    {
-        co_yield start;
-        start += diff;
-    }
-
-    co_yield stop;
-}
-
-static generator<Point2> SandMovement(const Point2& sand)
-{
-	co_yield sand - Point2{ 0, 1 };
-	co_yield sand - Point2{ 0, 1 } - Point2{ 1, 0 };
-	co_yield sand - Point2{ 0, 1 } + Point2{ 1, 0 };
-}
-
-static map<Point2, char> MakeStartingMap(istream &input)
-{
-	const regex coordsPattern{ R"((\d+),(\d+))" };
-
-	map<Point2, char> startingMap;
-
-	for (const string &line : ReadEachLine(input))
+	uArrayMap2D cave(CreateArrayMap2DAllocator_Heap(), mapOffset, mapWidth, mapHeight, '.');
+	while (PuzzleInput::NextLine())
 	{
-		sregex_iterator coordsBegin{ line.begin(), line.end(), coordsPattern };
-		sregex_iterator coordsEnd{};
-		auto matches = ranges::subrange(coordsBegin, coordsEnd) | ranges::to<vector>();
-		for (size_t i = 0; (i + 1) < matches.size(); i++)
+		Vec2Int lastPoint{ Parse::GetInt32(), Parse::GetInt32() };
+		maxY->Update(lastPoint.Y);
+
+		while (PuzzleInput::PeekChar() != '\n')
 		{
-			const auto& m0 = matches[i + 0];
-			const auto& m1 = matches[i + 1];
+			Vec2Int nextPoint{ Parse::GetInt32(), Parse::GetInt32() };
+			maxY->Update(nextPoint.Y);
 
-			Point2 start{ atoll(m0[1].str().c_str()), -atoll(m0[2].str().c_str()) };
-			Point2 stop{ atoll(m1[1].str().c_str()), -atoll(m1[2].str().c_str()) };
-
-			for (Point2 pixel : RasteriseLine(start, stop))
+			for (const Vec2Int& p : uLineInclusiveRange(lastPoint, nextPoint))
 			{
-				startingMap[pixel] = '#';
+				cave(p) = '#';
 			}
+
+			lastPoint = nextPoint;
 		}
 	}
 
-	return startingMap;
+	return cave;
 }
 
-static void Puzzle14_A(const string& filename)
+static int32_t SandAtRestAfterAbyssReached(const Vec2Int& sandSpout, uArrayMap2D* cave)
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	(*cave)(sandSpout) = '~';
 
-	map<Point2, char> simulation = MakeStartingMap(input);
+	const size_t maxQueueSize = 8;
 
-	bool halt = false;
-	while (halt == false)
+	array<vector<Vec2Int>, 2> queues;
+	queues[0].reserve(maxQueueSize);
+	queues[1].reserve(maxQueueSize);
+	queues[0].push_back(sandSpout);
+
+	int32_t restingSand = 0;
+	for (int32_t i = 0; i < numeric_limits<int32_t>::max(); i++)
 	{
-		Point2 currentPos{ 500, 0 };
-		while (true)
+		const vector<Vec2Int>& currentQueue = queues[i & 1];
+		vector<Vec2Int>& nextQueue = queues[1 - (i & 1)];
+		nextQueue.clear();
+
+		for (const Vec2Int currentPos : currentQueue)
 		{
-			// Abyss
-			if (currentPos.Y < -200)
+			// Fall into the abyss
+			if (currentPos.Y == cave->GetHeight())
 			{
-				halt = true;
-				break;
+				return restingSand;
 			}
 
-			Point2 nextPos = currentPos;
-			for (Point2 candidate : SandMovement(currentPos))
+			// Try to fall down
+			Vec2Int down = currentPos + Vec2Int::Down();
+			if ((*cave)(down) == '.')
 			{
-				if (!simulation.contains(candidate))
-				{
-					nextPos = candidate;
-					break;
-				}
+				(*cave)(down) = '~';
+				nextQueue.push_back(down);
+				continue;
+			}
+
+			// Try to fall left
+			Vec2Int downLeft = down + Vec2Int::Left();
+			if ((*cave)(downLeft) == '.')
+			{
+				(*cave)(downLeft) = '~';
+				nextQueue.push_back(downLeft);
+				continue;
+			}
+
+			// Try to fall right
+			Vec2Int downRight = down + Vec2Int::Right();
+			if ((*cave)(downRight) == '.')
+			{
+				(*cave)(downRight) = '~';
+				nextQueue.push_back(downRight);
+				continue;
 			}
 
 			// Come to rest
-			if (nextPos == currentPos)
-			{
-				simulation.insert({ currentPos, 'o' });
-				break;
-			}
+			(*cave)(currentPos) = 'o';
+			restingSand++;
 
-			// Move
-			currentPos = nextPos;
+			// Try to wake any flowing streams above us
+			Vec2Int up = currentPos + Vec2Int::Up();
+			if ((*cave)(up) == '~')
+				nextQueue.push_back(up);
+
+			Vec2Int upLeft = up + Vec2Int::Left();
+			if ((*cave)(upLeft) == '~')
+				nextQueue.push_back(upLeft);
+
+			Vec2Int upRight = up + Vec2Int::Right();
+			if ((*cave)(upRight) == '~')
+				nextQueue.push_back(upRight);
 		}
 	}
 
-	int64_t answer = ranges::count(simulation | views::values, 'o');
-
-	printf("[2022] Puzzle14_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle14_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	map<Point2, char> simulation = MakeStartingMap(input);
-
-	int64_t maxDepth = ranges::min(simulation | views::transform([](const auto &kvp) { return kvp.first.Y; })) - 2;
-
-	const Point2 startingPoint{ 500, 0 };
-	while (simulation.contains(startingPoint) == false)
-	{
-		Point2 currentPos = startingPoint;
-		while (true)
-		{
-			// Infinite floor
-			if (currentPos.Y == maxDepth + 1)
-			{
-				simulation.insert({ currentPos, 'o' });
-				break;
-			}
-
-			Point2 nextPos = currentPos;
-			for (Point2 candidate : SandMovement(currentPos))
-			{
-				if (!simulation.contains(candidate))
-				{
-					nextPos = candidate;
-					break;
-				}
-			}
-
-			// Come to rest
-			if (nextPos == currentPos)
-			{
-				simulation.insert({ currentPos, 'o' });
-				break;
-			}
-
-			// Move
-			currentPos = nextPos;
-		}
-	}
-
-	int64_t answer = ranges::count(simulation | views::values, 'o');
-
-	printf("[2022] Puzzle14_B: %" PRId64 "\n", answer);
+	return -1;
 }
 
 void Puzzle14_A_2022()
 {
-	Puzzle14_A(R"(z:\AoCInput\2022\Puzzle14.txt)");
+	const Vec2Int sandSpout{ 500, 0 };
 
-	int32_t answer = 0;
+	MaxValue<int32_t> maxY;
+	uArrayMap2D cave = MakeStartingMap(sandSpout.X, &maxY);
+	int32_t answer = SandAtRestAfterAbyssReached(sandSpout, &cave);
+
 	PuzzleOutput::Submit(2022, 14, 1, answer);
 }
 
 void Puzzle14_B_2022()
 {
-	Puzzle14_B(R"(z:\AoCInput\2022\Puzzle14.txt)");
+	const Vec2Int sandSpout{ 500, 0 };
 
-	int32_t answer = 0;
+	MaxValue<int32_t> maxY;
+	uArrayMap2D cave = MakeStartingMap(sandSpout.X, &maxY);
+	cave(sandSpout) = 'o';
+
+	const int32_t beginX = cave.GetOrigin().X + 1;
+	const int32_t endX = beginX + cave.GetWidth() - 2;
+
+	const int32_t floor = maxY.Get() + 2;
+	const int32_t endY = floor - 1;
+
+	int32_t answer = 1;
+	for (int32_t y = 0; y < endY; y++)
+	{
+		const int32_t rowBelow = y + 1;
+		for (int32_t x = beginX; x < endX; x++)
+		{
+			if (cave({ x, y }) == 'o')
+			{
+				for (int32_t offset : { -1, 0, 1 })
+				{
+					if (cave({ x + offset, rowBelow }) == '.')
+					{
+						cave({ x + offset, rowBelow }) = 'o';
+						answer++;
+					}
+				}
+			}
+		}
+	}
+
 	PuzzleOutput::Submit(2022, 14, 2, answer);
 }
