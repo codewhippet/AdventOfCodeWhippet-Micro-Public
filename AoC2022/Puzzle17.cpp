@@ -2,191 +2,231 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle17_2022_Types
 {
+	enum : int32_t
+	{
+		RockLibrarySize = 5
+	};
+
+	struct Rock
+	{
+		array<uint8_t, 4> Shape = {}; // Shape[0] is bottom, Shape[3] is top. Shape data is bottom aligned
+		int32_t MaxOffset = 0;
+
+		int32_t CurrentOffset = 0;
+	};
+
+	struct Puzzle
+	{
+		array<Rock, RockLibrarySize> RockLibrary;
+
+		vector<char> WindPattern;
+		int32_t WindIndex = 0;
+
+		vector<uint8_t> SettledRocks;
+		int32_t MaxHeight = 0;
+	};
 }
 
 using namespace Puzzle17_2022_Types;
 
-static vector<Point2> Spawn(int64_t rockIndex, int64_t height)
+static vector<char> ReadWindPattern()
 {
-	static const vector<vector<Point2>> shapes
+	const size_t expectedMaxWindLength = 11 * 1000;
+	vector<char> pattern;
+	pattern.reserve(expectedMaxWindLength);
+
+	for (char c : Parse::ReadUntilSeen('\n'))
 	{
-		{ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 } },
-		{ { 1, 0 }, { 0, 1 }, { 1, 1 }, { 2, 1 }, { 1, 2 } },
-		{ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 2, 1 }, { 2, 2 } },
-		{ { 0, 0 }, { 0, 1 }, { 0, 2 }, { 0, 3 } },
-		{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
-	};
-
-	return shapes[rockIndex % shapes.size()] | views::transform([&](const auto &p) { return p + Point2{ 3, height }; }) | ranges::to<vector>();
-}
-
-static vector<Point2> MoveWithWind(const vector<Point2>& shape, char wind)
-{
-	Point2 move = (wind == '>' ? Point2{ 1, 0 } : Point2{ -1, 0 });
-	vector<Point2> newShape = shape | views::transform([&](const auto& p) { return p + move; }) | ranges::to<vector>();
-
-	// Don't move beyond walls
-	auto [minX, maxX] = ranges::minmax(newShape | views::transform(&Point2::GetX));
-	if ((minX <= 0) || (maxX >= 8))
-	{
-		return shape;
+		pattern.push_back(c);
 	}
 
-	return newShape;
+	return pattern;
 }
 
-static vector<Point2> MoveWithGravity(const vector<Point2>& shape)
+static void CreateRockLibrary(Puzzle* p)
 {
-	return shape | views::transform([&](const auto& p) { return p - Point2{ 0, 1 }; }) | ranges::to<vector>();
+	p->RockLibrary[0] = { { 0b00111100, 0b00000000, 0b00000000, 0b00000000 }, 3, 2 };
+	p->RockLibrary[1] = { { 0b00010000, 0b00111000, 0b00010000, 0b00000000 }, 4, 2 };
+	p->RockLibrary[2] = { { 0b00111000, 0b00001000, 0b00001000, 0b00000000 }, 4, 2 };
+	p->RockLibrary[3] = { { 0b00100000, 0b00100000, 0b00100000, 0b00100000 }, 6, 2 };
+	p->RockLibrary[4] = { { 0b00110000, 0b00110000, 0b00000000, 0b00000000 }, 5, 2 };
 }
 
-static void DropRock(int64_t rockIndex,
-	const string& windCurrents,
-	int64_t* maxHeight,
-	int64_t* windCurrent,
-	set<Point2>* settledRocks)
+static Rock Spawn(const Puzzle& p, int32_t rockIndex)
 {
-	vector<Point2> movingRock = Spawn(rockIndex, *maxHeight + 4);
+	return p.RockLibrary[rockIndex % RockLibrarySize];
+}
+
+static Rock MoveWithWind(const Rock& oldRock, char wind)
+{
+	Rock newRock = oldRock;
+
+	if (wind == '>')
+	{
+		if (newRock.CurrentOffset < newRock.MaxOffset)
+		{
+			ranges::for_each(newRock.Shape, [](uint8_t& s) { s >>= 1; });
+			newRock.CurrentOffset++;
+		}
+	}
+	else if (wind == '<')
+	{
+		if (newRock.CurrentOffset > 0)
+		{
+			ranges::for_each(newRock.Shape, [](uint8_t& s) { s <<= 1; });
+			newRock.CurrentOffset--;
+		}
+	}
+	else
+	{
+		assert(false);
+	}
+
+	return newRock;
+}
+
+static bool CollidesWithSettledRocks(const Rock& rock, int32_t rockBottom, const Puzzle& puzzle)
+{
+	for (size_t i = 0; i < rock.Shape.size(); i++)
+	{
+		if (puzzle.SettledRocks[rockBottom + i] & rock.Shape[i])
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static void DropRock(int32_t rockIndex, Puzzle* puzzle)
+{
+	Rock movingRock = Spawn(*puzzle, rockIndex);
+	int32_t rockBottom = puzzle->MaxHeight + 3;
+
 	while (true)
 	{
-		char windThisFrame = windCurrents[*windCurrent];
-		*windCurrent = (*windCurrent + 1) % windCurrents.size();
+		assert(rockBottom >= 0);
 
-		vector<Point2> rockAfterWind = MoveWithWind(movingRock, windThisFrame);
-		if (ranges::any_of(rockAfterWind, [&](const auto& p) { return settledRocks->contains(p); }))
+		char windThisFrame = puzzle->WindPattern[puzzle->WindIndex++];
+		if (puzzle->WindIndex == puzzle->WindPattern.size())
+			puzzle->WindIndex = 0;
+
+		Rock rockAfterWind = MoveWithWind(movingRock, windThisFrame);
+		if (CollidesWithSettledRocks(rockAfterWind, rockBottom, *puzzle))
 		{
 			// Rock doesn't move if we hit another rock
 			rockAfterWind = movingRock;
 		}
 
-		vector<Point2> rockAfterGravity = MoveWithGravity(rockAfterWind);
-		if (ranges::any_of(rockAfterGravity, [&](const auto& p) { return settledRocks->contains(p); }) ||
-			ranges::any_of(rockAfterGravity, [&](const auto& p) { return p.Y == 0; }))
+		if ((rockBottom == 0) || CollidesWithSettledRocks(rockAfterWind, rockBottom - 1, *puzzle))
 		{
 			// Rock finishes moving if we hit another rock or the floor
-			ranges::copy(rockAfterWind, inserter(*settledRocks, settledRocks->end()));
-			*maxHeight = max(*maxHeight, ranges::max(rockAfterWind | views::transform(&Point2::GetY)));
+			for (size_t i = 0; i < rockAfterWind.Shape.size(); i++)
+			{
+				puzzle->SettledRocks[rockBottom + i] |= rockAfterWind.Shape[i];
+			}
+
+			while (puzzle->SettledRocks[puzzle->MaxHeight])
+				puzzle->MaxHeight++;
+
 			return;
 		}
 
-		movingRock = rockAfterGravity;
+		movingRock = rockAfterWind;
+		rockBottom--;
 	}
 }
 
-static void Puzzle17_A(const string& filename)
+void Puzzle17_A_2022()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const size_t cavernDepth = 16 * 1024;
 
-	string windCurrents = ReadSingleLine(input);
+	Puzzle puzzle;
+	CreateRockLibrary(&puzzle);
+	puzzle.WindPattern = ReadWindPattern();
+	puzzle.SettledRocks.resize(cavernDepth);
 
-	set<Point2> settledRocks;
-
-	int64_t maxHeight = 0;
-
-	int64_t windCurrent = 0;
-	for (int64_t rockIndex = 0; rockIndex < 2022; rockIndex++)
+	for (int32_t rockIndex = 0; rockIndex < 2022; rockIndex++)
 	{
-		DropRock(rockIndex, windCurrents, &maxHeight, &windCurrent, &settledRocks);
+		DropRock(rockIndex, &puzzle);
 	}
 
-	int64_t answer = maxHeight;
+	int32_t answer = puzzle.MaxHeight;
 
-	printf("[2022] Puzzle17_A: %" PRId64 "\n", answer);
+	PuzzleOutput::Submit(2022, 17, 1, answer);
 }
 
-static void Puzzle17_B(const string& filename)
+void Puzzle17_B_2022()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const size_t cavernDepth = 16 * 1024;
 
-	string windCurrents = ReadSingleLine(input);
+	Puzzle findLoopPuzzle;
+	CreateRockLibrary(&findLoopPuzzle);
+	findLoopPuzzle.WindPattern = ReadWindPattern();
+	findLoopPuzzle.SettledRocks.resize(cavernDepth);
 
-	vector<int64_t> tallRockLandsOnTop;
+	vector<int32_t> tallRockLandsOnTop;
+	tallRockLandsOnTop.reserve(findLoopPuzzle.SettledRocks.size());
 	{
-		set<Point2> settledRocks;
-
-		int64_t maxHeight = 0;
-		int64_t windCurrent = 0;
-
-		for (int64_t rockIndex = 0; rockIndex < 10000; rockIndex++)
+		for (int32_t rockIndex = 0; rockIndex < 5000; rockIndex++)
 		{
-			int64_t oldMax = maxHeight;
-			DropRock(rockIndex, windCurrents, &maxHeight, &windCurrent, &settledRocks);
+			int32_t oldMax = findLoopPuzzle.MaxHeight;
+			DropRock(rockIndex, &findLoopPuzzle);
 
 			// Record the times we get the biggest possible increments
-			if ((maxHeight - oldMax) == 4)
+			if ((findLoopPuzzle.MaxHeight - oldMax) == 4)
 			{
 				tallRockLandsOnTop.push_back(rockIndex);
 			}
 		}
 	}
 
-	vector<int64_t> rockIndexDiffs = tallRockLandsOnTop | views::slide(2) | views::transform([](const auto& s) { return s.back() - s.front(); }) | ranges::to<vector>();
+	vector<int32_t> rockIndexDiffs;
+	rockIndexDiffs.reserve(tallRockLandsOnTop.size());
+	ranges::copy(tallRockLandsOnTop | views::slide(2) | views::transform([](const auto& s) { return s.back() - s.front(); }), back_inserter(rockIndexDiffs));
 	ranges::reverse(rockIndexDiffs);
 
 	// Look for a repeat length
-	int64_t repeatLength = 0;
-	for (int64_t i = 10; i < (int64_t)rockIndexDiffs.size() / 2; i++)
+	int32_t repeatLength = 0;
+	for (int32_t i = 10; i < static_cast<int32_t>(rockIndexDiffs.size()) / 2; i++)
 	{
 		bool repeatFound = ranges::equal(
 			rockIndexDiffs | views::take(i),
 			rockIndexDiffs | views::drop(i) | views::take(i));
 		if (repeatFound)
 		{
-			repeatLength = ranges::fold_left(rockIndexDiffs | views::take(i), 0ll, plus{});
+			auto firstHalf = rockIndexDiffs | views::take(i);
+			repeatLength = accumulate(firstHalf.begin(), firstHalf.end(), 0);
 			break;
 		}
 	}
 	assert(repeatLength > 0);
 
 	// Resimulate to get the height increment per repeat and a starting height offset
-	set<Point2> settledRocks;
-
-	int64_t maxHeight = 0;
-	int64_t windCurrent = 0;
+	Puzzle simulatePuzzle;
+	CreateRockLibrary(&simulatePuzzle);
+	simulatePuzzle.WindPattern = findLoopPuzzle.WindPattern;
+	simulatePuzzle.SettledRocks.resize(cavernDepth);
 
 	// Repeat a few times to let it settle
 	int64_t idealCycles = 1000000000000 - (repeatLength * 3);
 	int64_t sectionRepeats = idealCycles / repeatLength;
 	int64_t simulationCycles = 1000000000000 - (repeatLength * sectionRepeats);
 
-	vector<int64_t> heights;
-	for (int64_t rockIndex = 0; rockIndex < simulationCycles; rockIndex++)
+	vector<int32_t> heights;
+	for (int32_t rockIndex = 0; rockIndex < simulationCycles; rockIndex++)
 	{
-		DropRock(rockIndex, windCurrents, &maxHeight, &windCurrent, &settledRocks);
+		DropRock(rockIndex, &simulatePuzzle);
 		if ((rockIndex % repeatLength) == 0)
 		{
-			heights.push_back(maxHeight);
+			heights.push_back(simulatePuzzle.MaxHeight);
 		}
 	}
 
-	vector<int64_t> heightDiffs = heights | views::slide(2) | views::transform([](const auto& s) { return s.back() - s.front(); }) | ranges::to<vector>();
+	auto heightDiffs = heights | views::slide(2) | views::transform([](const auto& s) { return s.back() - s.front(); });
+	int64_t answer = simulatePuzzle.MaxHeight + (sectionRepeats * heightDiffs.back());
 
-	int64_t answer = maxHeight + (sectionRepeats * heightDiffs.back());
-
-	printf("[2022] Puzzle17_B: %" PRId64 "\n", answer);
-}
-
-void Puzzle17_A_2022()
-{
-	Puzzle17_A(R"(z:\AoCInput\2022\Puzzle17.txt)");
-
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2022, 17, 1, answer);
-}
-
-void Puzzle17_B_2022()
-{
-	Puzzle17_B(R"(z:\AoCInput\2022\Puzzle17.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2022, 17, 2, answer);
 }
