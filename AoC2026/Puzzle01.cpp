@@ -2,47 +2,80 @@
 
 using namespace std;
 
-static string dummy =
-R"()";
-
 namespace Puzzle01_2026_Types
 {
 }
 
 using namespace Puzzle01_2026_Types;
 
-static void Puzzle01_A(const string& filename)
-{
-	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
-
-	int64_t answer = 0;
-	printf("[2026] Puzzle01_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle01_B(const string& filename)
-{
-	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
-
-	int64_t answer = 0;
-	printf("[2026] Puzzle01_B: %" PRId64 "\n", answer);
-}
-
 void Puzzle01_A_2026()
 {
-	Puzzle01_A(R"(z:\AoCInput\2026\Puzzle01.txt)");
+	const size_t idRange = 1000;
+	vector<pair<int32_t, int32_t>> ids(idRange);
 
-	int32_t answer = 0;
+	while (PuzzleInput::NextLine())
+	{
+		int32_t id = Parse::GetInt32();
+		ids[id].first++;
+		ids[id].second = id;
+	}
+
+	const size_t largestN = 3;
+	vector<pair<int32_t, int32_t>> largest;
+	largest.reserve(largestN + 1);
+	for (const auto& p : ids)
+	{
+		if (p.first == 0)
+			continue;
+
+		largest.push_back(p);
+		ranges::push_heap(largest, greater{});
+
+		if (largest.size() > largestN)
+		{
+			ranges::pop_heap(largest, greater{});
+			largest.pop_back();
+		}
+	}
+
+	auto largestIds = largest | views::values;
+	int32_t answer = accumulate(largestIds.begin(), largestIds.end(), 1, multiplies{});
+
 	PuzzleOutput::Submit(2026, 1, 1, answer);
 }
 
 void Puzzle01_B_2026()
 {
-	Puzzle01_B(R"(z:\AoCInput\2026\Puzzle01.txt)");
+	const size_t idRange = 1000;
+	vector<pair<int32_t, int32_t>> ids(idRange);
 
-	int32_t answer = 0;
+	while (PuzzleInput::NextLine())
+	{
+		int32_t id = Parse::GetInt32();
+		ids[id].first++;
+		ids[id].second = id;
+	}
+
+	const size_t smallestN = 3;
+	vector<pair<int32_t, int32_t>> smallest;
+	smallest.reserve(smallestN + 1);
+	for (const auto& p : ids)
+	{
+		if (p.first == 0)
+			continue;
+
+		smallest.push_back(p);
+		ranges::push_heap(smallest);
+
+		if (smallest.size() > smallestN)
+		{
+			ranges::pop_heap(smallest);
+			smallest.pop_back();
+		}
+	}
+
+	auto smallestIds = smallest | views::values;
+	int32_t answer = accumulate(smallestIds.begin(), smallestIds.end(), 1, multiplies{});
+
 	PuzzleOutput::Submit(2026, 1, 2, answer);
 }
