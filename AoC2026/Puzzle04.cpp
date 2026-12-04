@@ -11,9 +11,9 @@ using namespace Puzzle04_2026_Types;
 static bool CanBeDoneInN(const string_view& known, int32_t repeatLen, vector<char>* repeatBuffer)
 {
 	assert(repeatLen <= repeatBuffer->size());
-	memset(repeatBuffer->data(), '?', repeatLen);
+	memcpy(repeatBuffer->data(), known.data(), repeatLen);
 
-	for (size_t i = 0; i < known.size(); i++)
+	for (size_t i = repeatLen; i < known.size(); i++)
 	{
 		char newColour = known[i];
 		if (newColour == '?')
