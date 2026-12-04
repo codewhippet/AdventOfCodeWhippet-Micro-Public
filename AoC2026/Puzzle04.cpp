@@ -8,27 +8,24 @@ namespace Puzzle04_2026_Types
 
 using namespace Puzzle04_2026_Types;
 
-static bool CanBeDoneInN(const string_view& known, int32_t repeatLen, vector<char>* repeatBuffer)
+static bool CanBeDoneInN(const string_view& known, int32_t repeatLen)
 {
-	assert(repeatLen <= repeatBuffer->size());
-	memcpy(repeatBuffer->data(), known.data(), repeatLen);
-
-	for (size_t i = repeatLen; i < known.size(); i++)
+	for (size_t i = 0; i < repeatLen; i++)
 	{
-		char newColour = known[i];
-		if (newColour == '?')
-			continue;
+		char allColours = 0;
 
-		size_t repeatIndex = i % repeatLen;
-		char existingColour = (*repeatBuffer)[repeatIndex];
-		if (existingColour == '?')
+		const char* barcode = known.data() + i;
+		const char* barcodeEnd = known.data() + known.size();
+		while (barcode < barcodeEnd)
 		{
-			(*repeatBuffer)[repeatIndex] = newColour;
-			continue;
-		}
+			char newColour = *barcode;
 
-		if (newColour != existingColour)
-			return false;
+			allColours |= newColour;
+			if (allColours & (allColours - 1))
+				return false;
+
+			barcode += repeatLen;
+		}
 	}
 
 	return true;
@@ -36,21 +33,32 @@ static bool CanBeDoneInN(const string_view& known, int32_t repeatLen, vector<cha
 
 void Puzzle04_A_2026()
 {
-	const size_t maxLineLen = 16;
-	vector<char> repeatBuffer(maxLineLen);
+	array<char, 128> lut;
+	lut['?'] = 0;
+	lut['r'] = 1 << 0;
+	lut['o'] = 1 << 1;
+	lut['y'] = 1 << 2;
+	lut['g'] = 1 << 3;
+	lut['b'] = 1 << 4;
+	lut['v'] = 1 << 5;
 
 	int32_t answer = 0;
 
 	array<char, 16> lineBuffer;
 	while (PuzzleInput::NextLine())
 	{
-		int32_t lineLen = Parse::ReadNonEmptyLine(lineBuffer.data(), lineBuffer.size());
+		int32_t lineLen = 0;
+		for (char c : Parse::ReadUntilSeen('\n'))
+		{
+			lineBuffer[lineLen++] = lut[c];
+		}
+
 		string_view line(lineBuffer.data(), lineLen);
 
 		int32_t oldAnswer = answer;
 		for (int32_t i = 1; i <= lineLen; i++)
 		{
-			if (CanBeDoneInN(line, i, &repeatBuffer))
+			if (CanBeDoneInN(line, i))
 			{
 				answer += i;
 				break;
@@ -65,6 +73,15 @@ void Puzzle04_A_2026()
 
 void Puzzle04_B_2026()
 {
+	array<char, 128> lut;
+	lut['?'] = 0;
+	lut['r'] = 1 << 0;
+	lut['o'] = 1 << 1;
+	lut['y'] = 1 << 2;
+	lut['g'] = 1 << 3;
+	lut['b'] = 1 << 4;
+	lut['v'] = 1 << 5;
+
 	const size_t maxReallyLongBarcodeLen = 20 * 1024;
 
 	vector<char> reallyLongBarcode;
@@ -73,18 +90,16 @@ void Puzzle04_B_2026()
 	{
 		if (c != '\n')
 		{
-			reallyLongBarcode.push_back(static_cast<char>(c));
+			reallyLongBarcode.push_back(lut[c]);
 		}
 	}
-
-	vector<char> repeatBuffer(reallyLongBarcode.size());
 
 	int32_t answer = 0;
 
 	string_view line(reallyLongBarcode.data(), reallyLongBarcode.size());
-	for (int32_t i = 1; i <= static_cast<int32_t>(line.size()); i++)
+	for (int32_t i = 1; i <= static_cast<int32_t>(reallyLongBarcode.size()); i++)
 	{
-		if (CanBeDoneInN(line, i, &repeatBuffer))
+		if (CanBeDoneInN(line, i))
 		{
 			answer = i;
 			break;
