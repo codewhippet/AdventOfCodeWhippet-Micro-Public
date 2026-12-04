@@ -2,18 +2,16 @@
 
 using namespace std;
 
-static string dummy =
-R"()";
-
 namespace Puzzle04_2026_Types
 {
 }
 
 using namespace Puzzle04_2026_Types;
 
-static bool CanBeDoneInN(const string& known, size_t repeatLen)
+static bool CanBeDoneInN(const string_view& known, int32_t repeatLen, vector<char>* repeatBuffer)
 {
-	string instructions(repeatLen, '?');
+	assert(repeatLen <= repeatBuffer->size());
+	memset(repeatBuffer->data(), '?', repeatLen);
 
 	for (size_t i = 0; i < known.size(); i++)
 	{
@@ -21,10 +19,11 @@ static bool CanBeDoneInN(const string& known, size_t repeatLen)
 		if (newColour == '?')
 			continue;
 
-		char existingColour = instructions[i % repeatLen];
+		size_t repeatIndex = i % repeatLen;
+		char existingColour = (*repeatBuffer)[repeatIndex];
 		if (existingColour == '?')
 		{
-			instructions[i % repeatLen] = newColour;
+			(*repeatBuffer)[repeatIndex] = newColour;
 			continue;
 		}
 
@@ -35,67 +34,62 @@ static bool CanBeDoneInN(const string& known, size_t repeatLen)
 	return true;
 }
 
-static void Puzzle04_A(const string& filename)
+void Puzzle04_A_2026()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const size_t maxLineLen = 16;
+	vector<char> repeatBuffer(maxLineLen);
 
-	size_t answer = 0;
-	for (const string& line : ReadAllLines(input))
+	int32_t answer = 0;
+
+	array<char, 16> lineBuffer;
+	while (PuzzleInput::NextLine())
 	{
-		size_t oldAnswer = answer;
-		for (size_t i = 1; i <= line.size(); i++)
+		int32_t lineLen = Parse::ReadNonEmptyLine(lineBuffer.data(), lineBuffer.size());
+		string_view line(lineBuffer.data(), lineLen);
+
+		int32_t oldAnswer = answer;
+		for (int32_t i = 1; i <= lineLen; i++)
 		{
-			if (CanBeDoneInN(line, i))
+			if (CanBeDoneInN(line, i, &repeatBuffer))
 			{
 				answer += i;
 				break;
 			}
 		}
 		assert(answer != oldAnswer);
+		(void)oldAnswer;
 	}
 
-	printf("[2026] Puzzle04_A: %" PRId64 "\n", answer);
+	PuzzleOutput::Submit(2026, 4, 1, answer);
 }
 
-static void Puzzle04_B(const string& filename)
+void Puzzle04_B_2026()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	const size_t maxReallyLongBarcodeLen = 20 * 1024;
 
-	string reallyLongBarcode;
-	for (const string& line : ReadAllLines(input))
+	vector<char> reallyLongBarcode;
+	reallyLongBarcode.reserve(maxReallyLongBarcodeLen);
+	for (int c = PuzzleInput::GetChar(); c != EOF; c = PuzzleInput::GetChar())
 	{
-		reallyLongBarcode += line;
+		if (c != '\n')
+		{
+			reallyLongBarcode.push_back(static_cast<char>(c));
+		}
 	}
 
-	size_t answer = 0;
-	for (size_t i = 1; i <= reallyLongBarcode.size(); i++)
+	vector<char> repeatBuffer(reallyLongBarcode.size());
+
+	int32_t answer = 0;
+
+	string_view line(reallyLongBarcode.data(), reallyLongBarcode.size());
+	for (int32_t i = 1; i <= static_cast<int32_t>(line.size()); i++)
 	{
-		if (CanBeDoneInN(reallyLongBarcode, i))
+		if (CanBeDoneInN(line, i, &repeatBuffer))
 		{
 			answer = i;
 			break;
 		}
 	}
 
-	printf("[2026] Puzzle04_B: %" PRId64 "\n", answer);
-}
-
-void Puzzle04_A_2026()
-{
-	Puzzle04_A(R"(.\AoCInput\2026\Puzzle04.txt)");
-
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2026, 4, 1, answer);
-}
-
-void Puzzle04_B_2026()
-{
-	Puzzle04_B(R"(.\AoCInput\2026\Puzzle04.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 4, 2, answer);
 }
