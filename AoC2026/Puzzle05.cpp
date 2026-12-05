@@ -4,7 +4,7 @@ using namespace std;
 
 namespace Puzzle05_2026_Types
 {
-	enum : int64_t
+	enum : int32_t
 	{
 		MaxDigits = 9999,
 	};
@@ -12,82 +12,84 @@ namespace Puzzle05_2026_Types
 
 using namespace Puzzle05_2026_Types;
 
-static function<int64_t(int64_t)> Number(int64_t b)
+static function<int16_t(int32_t)> Number(int32_t b)
 {
-	return [b](int64_t a)
+	return [b](int32_t a)
 		{
-			int64_t c = 10 * a + b;
+			int32_t c = 10 * a + b;
 			if (c > MaxDigits)
-				return a;
+				return static_cast<int16_t>(a);
 
-			return c;
+			return static_cast<int16_t>(c);
 		};
 }
 
-static function<int64_t(int64_t)> Multiply(int64_t b)
+static function<int16_t(int32_t)> Multiply(int32_t b)
 {
-	return [b](int64_t a)
+	return [b](int32_t a)
 		{
-			int64_t c = a * b;
+			int32_t c = a * b;
 			if (c > MaxDigits)
-				return a;
+				return static_cast<int16_t>(a);
 
-			return c;
+			return static_cast<int16_t>(c);
 		};
 }
 
-static function<int64_t(int64_t)> Divide(int64_t b)
+static function<int16_t(int32_t)> Divide(int32_t b)
 {
-	return [b](int64_t a)
+	return [b](int32_t a)
 		{
-			return a / b;
+			return static_cast<int16_t>(a / b);
 		};
 }
 
-static function<int64_t(int64_t)> Replace(char from, char to)
+static function<int16_t(int32_t)> Replace(char from, char to)
 {
-	return [from, to](int64_t a)
+	return [from, to](int32_t a)
 		{
 			char buffer[64];
-			sprintf(buffer, "%" PRId64, a);
+			sprintf(buffer, "%" PRId32, a);
 			for (size_t i = 0; i < 64; i++)
 			{
 				if (buffer[i] == from)
 					buffer[i] = to;
 			}
-			int64_t b;
-			sscanf(buffer, "%" SCNd64, &b);
-			return b;
+			int32_t b;
+			sscanf(buffer, "%" SCNd32, &b);
+			return static_cast<int16_t>(b);
 		};
 }
 
-static function<int64_t(int64_t)> Octal()
+static function<int16_t(int32_t)> Octal()
 {
-	return [](int64_t a)
+	return [](int32_t a)
 		{
 			char buffer[64];
-			sprintf(buffer, "%" PRIo64, a);
+			sprintf(buffer, "%" PRIo32, a);
 
-			int64_t b;
-			sscanf(buffer, "%" SCNd64, &b);
+			int32_t b;
+			sscanf(buffer, "%" SCNd32, &b);
 			if (b > MaxDigits)
-				return a;
+				return static_cast<int16_t>(a);
 
-			return b;
+			return static_cast<int16_t>(b);
 		};
 }
 
-static function<int64_t(int64_t)> Backspace()
+static function<int16_t(int32_t)> Backspace()
 {
-	return [](int64_t a)
+	return [](int32_t a)
 		{
-			return a / 10;
+			return static_cast<int16_t>(a / 10);
 		};
 }
 
-static vector<function<int64_t(int64_t)>> ParseButtons()
+static vector<function<int16_t(int32_t)>> ParseButtons()
 {
-	vector<function<int64_t(int64_t)>> buttons;
+	const size_t expectedNumButtons = 9;
+	vector<function<int16_t(int32_t)>> buttons;
+	buttons.reserve(expectedNumButtons);
 
 	while (PuzzleInput::PeekChar() != '\n')
 	{
@@ -107,7 +109,7 @@ static vector<function<int64_t(int64_t)>> ParseButtons()
 		case '8':
 		case '9':
 			{
-				int64_t a = Parse::GetInt32();
+				int32_t a = Parse::GetInt32();
 				if (PuzzleInput::PeekChar() == '-')
 				{
 					Parse::DiscardExpected("->");
@@ -145,57 +147,60 @@ static vector<function<int64_t(int64_t)>> ParseButtons()
 	return buttons;
 }
 
-static set<int64_t> PressButtons(const vector<function<int64_t(int64_t)>>& buttons, const set<int64_t>& in)
+static int32_t PressButtons(const vector<function<int16_t(int32_t)>>& buttons, int32_t limit)
 {
-	set<int64_t> out = in;
+	const size_t maxQueueSize = 3 * 1024;
 
-	for (int64_t a : in)
+	array<vector<int16_t>, 2> queues;
+	queues[0].reserve(maxQueueSize);
+	queues[1].reserve(maxQueueSize);
+
+	vector<int8_t> queued(MaxDigits + 1);
+
+	queues[0].push_back(0);
+	queued[0] = 1;
+
+	int32_t sumOfQueued = 0;
+	for (int32_t steps = 0; steps < limit; steps++)
 	{
-		for (const auto& button : buttons)
+		const vector<int16_t>& currentQueue = queues[steps & 1];
+		if (currentQueue.empty())
+			break;
+
+		vector<int16_t>& nextQueue = queues[1 - (steps & 1)];
+		nextQueue.clear();
+		for (int16_t currentNumber : currentQueue)
 		{
-			int64_t b = button(a);
-			out.insert(b);
+			for (const auto& button : buttons)
+			{
+				int16_t nextNumber = button(currentNumber);
+				if (queued[nextNumber] == 0)
+				{
+					nextQueue.push_back(nextNumber);
+					queued[nextNumber] = 1;
+					sumOfQueued += nextNumber;
+				}
+			}
 		}
 	}
 
-	return out;
+	return sumOfQueued;
 }
 
 void Puzzle05_A_2026()
 {
-	vector<function<int64_t(int64_t)>> buttons = ParseButtons();
+	vector<function<int16_t(int32_t)>> buttons = ParseButtons();
 
-	const size_t maxButtonPresses = 3;
-
-	set<int64_t> numbers;
-	numbers.insert(0);
-	for (size_t i = 0; i < maxButtonPresses; i++)
-	{
-		numbers = PressButtons(buttons, numbers);
-	}
-
-	int64_t answer = accumulate(numbers.begin(), numbers.end(), 0ll);
+	int32_t answer = PressButtons(buttons, 3);
 
 	PuzzleOutput::Submit(2026, 5, 1, answer);
 }
 
 void Puzzle05_B_2026()
 {
-	vector<function<int64_t(int64_t)>> buttons = ParseButtons();
+	vector<function<int16_t(int32_t)>> buttons = ParseButtons();
 
-	set<int64_t> numbers;
-	numbers.insert(0);
-
-	while (true)
-	{
-		set<int64_t> newNumbers = PressButtons(buttons, numbers);
-		if (newNumbers.size() == numbers.size())
-			break;
-
-		numbers = move(newNumbers);
-	}
-
-	int64_t answer = accumulate(numbers.begin(), numbers.end(), 0ll);
+	int32_t answer = PressButtons(buttons, numeric_limits<int32_t>::max());
 
 	PuzzleOutput::Submit(2026, 5, 2, answer);
 }
