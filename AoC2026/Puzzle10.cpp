@@ -2,38 +2,339 @@
 
 using namespace std;
 
-static string dummy =
-R"()";
+static string dummy = R"()";
 
 namespace Puzzle10_2026_Types
 {
+	struct Region
+	{
+		ArrayMap2D Maze;
+		vector<Point2> StartingPositions;
+		vector<Point2> EndingPositions;
+	};
+
+	struct UncompressedState
+	{
+		array<Vec2Int, 12> Positions;
+		auto operator<=>(const UncompressedState&) const = default;
+	};
+
+	struct CompressedState
+	{
+		array<Vec2Byte, 12> Positions;
+		auto operator<=>(const CompressedState&) const = default;
+	};
+
+	struct CompressedSearchNode
+	{
+		int32_t Priority;
+		CompressedState State;
+		auto operator<=>(const CompressedSearchNode&) const = default;
+	};
+
+	struct MultiRegion
+	{
+		uArrayMap2D Maze;
+		UncompressedState StartingPositions{};
+		UncompressedState EndingPositions{};
+		size_t NumRobots;
+	};
 }
 
 using namespace Puzzle10_2026_Types;
 
+static Region ParseRegion(istringstream& input)
+{
+	Region r{ ReadArrayMap(input) };
+
+	for (const auto& p : r.Maze.Grid())
+	{
+		switch (p.second)
+		{
+		case '@':
+			r.StartingPositions.push_back(p.first);
+			break;
+		case 'S':
+			r.EndingPositions.push_back(p.first);
+			break;
+		}
+	}
+
+	return r;
+}
+
+static int64_t SolveRobot(const Region& r, Point2 start, Point2 stop)
+{
+	struct SearchNode
+	{
+		int64_t Steps;
+		Point2 Position;
+	};
+
+	vector<SearchNode> queue;
+	queue.push_back({ 0, start });
+
+	set<Point2> queued;
+	queued.insert(start);
+
+	for (size_t i = 0; i < queue.size(); i++)
+	{
+		SearchNode current = queue[i];
+		if (current.Position == stop)
+			return current.Steps;
+
+		for (const Point2& dir : Point2::CardinalDirections())
+		{
+			Point2 neighbour = current.Position + dir;
+			if (r.Maze(neighbour) == '#')
+				continue;
+
+			if (queued.insert(neighbour).second)
+			{
+				queue.push_back({ current.Steps + 1, neighbour });
+			}
+		}
+	}
+
+	assert(false);
+	return -1;
+}
+
+static int64_t SolveIndividualRobots(const Region& r)
+{
+	assert(r.StartingPositions.size() == r.EndingPositions.size());
+
+	int64_t regionInstructions = 0;
+	for (size_t i = 0; i < r.StartingPositions.size(); i++)
+	{
+		int64_t robotInstructions = SolveRobot(r, r.StartingPositions[i], r.EndingPositions[i]);
+		regionInstructions += robotInstructions;
+	}
+	return regionInstructions;
+}
+
+static void ParseMultiRegion(const string& input, MultiRegion* region)
+{
+	PuzzleInput::FromString(input.c_str());
+
+	char* mazeMemory = (char*)malloc(128 * 128);
+	region->Maze = ReaduArrayMap_PresizedHeap(mazeMemory, 128 * 128, '#');
+
+	size_t startIndex = 0;
+	size_t endIndex = 0;
+	for (const auto& p : region->Maze.Grid())
+	{
+		switch (p.second)
+		{
+		case '@':
+			region->StartingPositions.Positions[startIndex++] = p.first;
+			break;
+		case 'S':
+			region->EndingPositions.Positions[endIndex++] = p.first;
+			break;
+		}
+	}
+
+	assert(startIndex == endIndex);
+	region->NumRobots = startIndex;
+}
+
+
+static void CompressState(const UncompressedState& src, CompressedState* dst)
+{
+	for (size_t i = 0; i < src.Positions.size(); i++)
+	{
+		dst->Positions[i] = { (int8_t)src.Positions[i].X, (int8_t)src.Positions[i].Y };
+	}
+}
+
+static void UncompressState(const CompressedState& src, UncompressedState* dst)
+{
+	for (size_t i = 0; i < src.Positions.size(); i++)
+	{
+		dst->Positions[i] = { src.Positions[i].X, src.Positions[i].Y };
+	}
+}
+
+static void GetNeighbours(const UncompressedState& current, const MultiRegion& region, vector<UncompressedState>* neighbours)
+{
+	neighbours->clear();
+
+	for (const Vec2Int& dir : Vec2Int::CardinalDirections())
+	{
+		UncompressedState neighbour;
+		neighbour.Positions = current.Positions;
+		for (size_t i = 0; i < region.NumRobots; i++)
+		{
+			Vec2Int nextRobotPos = neighbour.Positions[i] + dir;
+			if (region.Maze(nextRobotPos) != '#')
+			{
+				neighbour.Positions[i] = nextRobotPos;
+			}
+		}
+
+		if (neighbour != current)
+		{
+			neighbours->push_back(neighbour);
+		}
+	}
+}
+
+int32_t Heuristic(const UncompressedState& from, const MultiRegion& region)
+{
+	(void)from;
+	(void)region;
+
+	MaxValue<int32_t> manhattanMax;
+	for (size_t i = 0; i < region.NumRobots; i++)
+	{
+		int32_t dist = ManhattanDistance(from.Positions[i], region.EndingPositions.Positions[i]);
+		manhattanMax.Update(dist);
+	}
+
+	return manhattanMax;
+}
+
+static int32_t ShortestPath(const MultiRegion& region)
+{
+	CompressedState compressedStart;
+	CompressState(region.StartingPositions, &compressedStart);
+
+	vector<CompressedSearchNode> priorityQueue;
+	priorityQueue.reserve(4 * 1024 * 1024);
+	priorityQueue.push_back({ 0, compressedStart });
+
+	MaxValue<size_t> biggestQueue;
+
+	auto enqueue = [&](const CompressedSearchNode& s)
+		{
+			priorityQueue.push_back(s);
+			ranges::push_heap(priorityQueue);
+
+			biggestQueue.Update(priorityQueue.size());
+		};
+
+	auto dequeue = [&]()
+		{
+			CompressedSearchNode s = priorityQueue[0];
+			ranges::pop_heap(priorityQueue);
+			priorityQueue.pop_back();
+			return s;
+		};
+
+	map<CompressedState, int32_t> gScore;
+	gScore[compressedStart] = 0;
+
+	const size_t maxNeighbours = 4;
+	vector<UncompressedState> neighbours;
+	neighbours.reserve(maxNeighbours);
+
+	UncompressedState uncompressedState;
+	while (priorityQueue.empty() == false)
+	{
+		CompressedSearchNode current = dequeue();
+		UncompressState(current.State, &uncompressedState);
+		if (uncompressedState == region.EndingPositions)
+		{
+			printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
+			printf("\tgScore size [%zu]\n", gScore.size());
+			return -current.Priority;
+		}
+
+		GetNeighbours(uncompressedState, region, &neighbours);
+		assert(neighbours.capacity() == maxNeighbours);
+
+		for (const UncompressedState& neighbour : neighbours)
+		{
+			CompressedState compressedNeighbour;
+			CompressState(neighbour, &compressedNeighbour);
+
+			int32_t tentativeGScore = gScore.at(current.State) + 1;
+
+			auto existingGScoreIt = gScore.find(compressedNeighbour);
+			int32_t existingGScore = existingGScoreIt == gScore.end() ? numeric_limits<int32_t>::max() : existingGScoreIt->second;
+			if (existingGScore > tentativeGScore)
+			{
+				gScore[compressedNeighbour] = tentativeGScore;
+				int32_t priority = tentativeGScore + Heuristic(neighbour, region);
+				enqueue({ -priority, compressedNeighbour });
+			}
+		}
+	}
+
+	return -1;
+}
+
+
+
 static void Puzzle10_A(const string& filename)
 {
 	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
+	ifstream input(filename);
+	//istringstream input(dummy);
 
-	int64_t answer = 0;
+	vector<string> lines = ReadAllLines(input);
+	lines.push_back({});
+
+	int64_t answer = 1;
+
+	string regionSource;
+	for (size_t i = 0; i < lines.size(); i++)
+	{
+		if (lines[i].empty())
+		{
+			istringstream regionInput(regionSource);
+			Region region = ParseRegion(regionInput);
+			int64_t instructions = SolveIndividualRobots(region);
+			answer *= instructions;
+			regionSource.clear();
+		}
+		else
+		{
+			regionSource += lines[i];
+			regionSource += '\n';
+		}
+	}
+
 	printf("[2026] Puzzle10_A: %" PRId64 "\n", answer);
 }
 
 static void Puzzle10_B(const string& filename)
 {
 	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
+	ifstream input(filename);
+	//istringstream input(dummy);
 
-	int64_t answer = 0;
+	vector<string> lines = ReadAllLines(input);
+	lines.push_back({});
+
+	int64_t answer = 1;
+
+	string regionSource;
+	for (size_t i = 0; i < lines.size(); i++)
+	{
+		if (lines[i].empty())
+		{
+			MultiRegion region;
+			ParseMultiRegion(regionSource, &region);
+			int64_t instructions = ShortestPath(region);
+			printf("Region solved in [%lld]\n", instructions);
+			answer *= instructions;
+			regionSource.clear();
+		}
+		else
+		{
+			regionSource += lines[i];
+			regionSource += '\n';
+		}
+	}
+
 	printf("[2026] Puzzle10_B: %" PRId64 "\n", answer);
 }
 
 void Puzzle10_A_2026()
 {
-	Puzzle10_A(R"(z:\AoCInput\2026\Puzzle10.txt)");
+	Puzzle10_A(R"(.\AoCInput\2026\Puzzle10.txt)");
 
 	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 10, 1, answer);
@@ -41,7 +342,7 @@ void Puzzle10_A_2026()
 
 void Puzzle10_B_2026()
 {
-	Puzzle10_B(R"(z:\AoCInput\2026\Puzzle10.txt)");
+	Puzzle10_B(R"(.\AoCInput\2026\Puzzle10.txt)");
 
 	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 10, 2, answer);
