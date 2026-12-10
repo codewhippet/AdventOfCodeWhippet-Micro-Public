@@ -130,6 +130,7 @@ class uArrayMap2D
 {
 public:
 
+	uArrayMap2D();
 	uArrayMap2D(Vec2Int origin, int32_t width, int32_t height, char invalid);
 	uArrayMap2D(const std::shared_ptr<uArrayMap2DAllocator>& allocator, Vec2Int origin, int32_t width, int32_t height, char invalid);
 	uArrayMap2D(const std::shared_ptr<uArrayMap2DAllocator>& allocator, Vec2Int origin, int32_t width, int32_t height, char* data, char invalid);

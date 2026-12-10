@@ -3,6 +3,16 @@
 
 // ----------------------------------------------------------------------------
 
+uArrayMap2D::uArrayMap2D()
+	: m_allocator(nullptr)
+	, m_origin({})
+	, m_width(0)
+	, m_height(0)
+	, m_pStorage(nullptr)
+	, m_invalid('\0')
+{
+}
+
 uArrayMap2D::uArrayMap2D(Vec2Int origin, int32_t width, int32_t height, char invalid)
 {
 	m_allocator = CreateArrayMap2DAllocator_MemAlloc();
@@ -111,7 +121,14 @@ uArrayMap2D::~uArrayMap2D()
 
 uArrayMap2D& uArrayMap2D::operator=(uArrayMap2D&& other) noexcept
 {
-	m_allocator->Free(m_pStorage);
+	if (m_allocator)
+	{
+		m_allocator->Free(m_pStorage);
+	}
+	else
+	{
+		assert(m_pStorage == nullptr);
+	}
 
 	m_origin = other.m_origin;
 	m_width = other.m_width;
@@ -127,7 +144,14 @@ uArrayMap2D& uArrayMap2D::operator=(uArrayMap2D&& other) noexcept
 
 uArrayMap2D& uArrayMap2D::operator=(const uArrayMap2D& other)
 {
-	m_allocator->Free(m_pStorage);
+	if (m_allocator)
+	{
+		m_allocator->Free(m_pStorage);
+	}
+	else
+	{
+		assert(m_pStorage == nullptr);
+	}
 
 	m_origin = other.m_origin;
 	m_width = other.m_width;
