@@ -43,12 +43,6 @@ static vector<Instruction> ParseProgram()
 	{
 		Instruction inst = {};
 
-		if (PuzzleInput::PeekChar() == '#')
-		{
-			PuzzleInput::DropLine();
-			continue;
-		}
-
 		Parse::DiscardExpected("acc = ");
 		if (PuzzleInput::PeekChar() == 'a')
 		{
@@ -400,24 +394,19 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 	return merged;
 }
 
-static void Puzzle11_A(const string& filename)
+void Puzzle11_A_2026()
 {
-	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
+	const int64_t lookingFor = 2026;
 
 	vector<Instruction> prog = ParseProgram();
+	int64_t answer = Execute(prog, lookingFor);
 
-	int64_t answer = Execute(prog, 2026);
-
-	printf("[2026] Puzzle11_A: %" PRId64 "\n", answer);
+	PuzzleOutput::Submit(2026, 11, 1, answer);
 }
 
-static void Puzzle11_B(const string& filename)
+void Puzzle11_B_2026()
 {
-	(void)filename;
-	//ifstream input(filename);
-	istringstream input(dummy);
+	const int64_t lookingFor = 2026;
 
 	vector<Instruction> prog = ParseProgram();
 
@@ -439,8 +428,6 @@ static void Puzzle11_B(const string& filename)
 		accs = move(merged);
 	}
 
-	const int64_t lookingFor = 2026;
-
 	int64_t answer = 0;
 	for (const InclusiveRange& r : accs)
 	{
@@ -450,21 +437,5 @@ static void Puzzle11_B(const string& filename)
 		}
 	}
 
-	printf("[2026] Puzzle11_B: %" PRId64 "\n", answer);
-}
-
-void Puzzle11_A_2026()
-{
-	Puzzle11_A(R"(z:\AoCInput\2026\Puzzle11.txt)");
-
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2026, 11, 1, answer);
-}
-
-void Puzzle11_B_2026()
-{
-	Puzzle11_B(R"(z:\AoCInput\2026\Puzzle11.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 11, 2, answer);
 }
