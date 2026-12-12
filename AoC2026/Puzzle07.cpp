@@ -1,16 +1,6 @@
 #include "stdafx.h"
-#include <math.h>
-
-#if PICO_ON_DEVICE
-void __debugbreak()
-{
-}
-#endif
 
 using namespace std;
-
-static string dummy =
-R"()";
 
 namespace Puzzle07_2026_Types
 {
@@ -281,177 +271,50 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	nonPivotRow->Value.Y -= scale * pivotRow.Value.Y;
 }
 
-static void Substitute(const string& coefficient, const Vec2Double& value, Row* row)
+static Vec2Double Solve(System* sysPtr, const string& lookingFor)
 {
-	auto matchingCoefficientIt = row->Coefficients.find(coefficient);
-	if (matchingCoefficientIt == row->Coefficients.end())
-		return;
+	System& sys = *sysPtr;
 
-	double scale = row->Coefficients.at(coefficient);
-	row->Value.X -= scale * value.X;
-	row->Value.Y -= scale * value.Y;
-
-	row->Coefficients.erase(coefficient);
-}
-
-static size_t FindBestPivotRow(const System& sys, const string& coefficient)
-{
-	for (size_t i = 0; i < sys.Rows.size(); i++)
+	// Try to collapse variables into approximate row echelon form
+	for (size_t pivotRowIndex = 0; pivotRowIndex < sys.Rows.size(); pivotRowIndex++)
 	{
-		if (sys.Rows[i].Coefficients.contains(coefficient))
+		Row& pivotRow = sys.Rows[pivotRowIndex];
+		if (pivotRow.Coefficients.empty())
+			continue;
+
+		// Use the first non-zero coefficient
+		const string& coefficient = pivotRow.Coefficients.begin()->first;
+		Normalise(coefficient, &pivotRow);
+
+		for (size_t rowIndex = 0; rowIndex < sys.Rows.size(); rowIndex++)
 		{
-			double currentRowValue = sys.Rows[i].Coefficients.at(coefficient);
-			if (abs(currentRowValue > 0.1))
-				return i;
+			if (rowIndex == pivotRowIndex)
+				continue;
+
+			Subtract(pivotRow, coefficient, &sys.Rows[rowIndex]);
 		}
 	}
 
-	return numeric_limits<size_t>::max();
-}
-
-static Vec2Double Solve(const System& originalSystem, const string& lookingFor)
-{
-	int64_t attempt = 0;
-
-	map<string, Vec2Double> allValuesFound;
-	while (true)
+	// Direct solves from single term rows
+	for (size_t rowIndex = 0; rowIndex < sys.Rows.size(); rowIndex++)
 	{
-		// We sometimes get stuck in a dead end, so start again
-		if ((attempt++ % 10) == 0)
-			allValuesFound.clear();
-
-		// Copy the original system
-		System s = originalSystem;
-
-		// Plug in the values we already know
-		for (const auto& p : allValuesFound)
+		if (sys.Rows[rowIndex].Coefficients.size() == 1)
 		{
-			for (size_t rowIndex = 0; rowIndex < s.Rows.size(); rowIndex++)
-			{
-				Substitute(p.first, p.second, &s.Rows[rowIndex]);
-			}
-		}
-
-		// Get rid of now empty rows
-		{
-			auto emptyRows = ranges::partition(s.Rows,
-				[](const Row& r)
-				{
-					return r.Coefficients.size() > 0;
-				});
-			s.Rows.erase(emptyRows.begin(), emptyRows.end());
-		}
-
-		// Re-grab the coefficients
-		{
-			s.Variables.clear();
-			for (const Row& row : s.Rows)
-			{
-				ranges::copy(row.Coefficients | views::keys, back_inserter(s.Variables));
-			}
-			ranges::sort(s.Variables);
-			auto [begin, end] = ranges::unique(s.Variables);
-			s.Variables.erase(begin, end);
-		}
-
-		// Randomise the solving order
-		for (size_t i = 0; i < s.Variables.size(); i++)
-		{
-			size_t j = rand() % s.Variables.size();
-			swap(s.Variables[i], s.Variables[j]);
-		}
-
-		while (true)
-		{
-			size_t canBeSolvedBefore = ranges::count_if(s.Rows,
-				[](const Row& r)
-				{
-					return r.Coefficients.size() == 1;
-				});
-
-			// Try to collapse variables into approximate row echelon form
-			for (const string& coefficient : s.Variables)
-			{
-				size_t pivotRowIndex = FindBestPivotRow(s, coefficient);
-				if (pivotRowIndex == numeric_limits<size_t>::max())
-				{
-					continue;
-				}
-
-				Row& pivotRow = s.Rows[pivotRowIndex];
-				Normalise(coefficient, &pivotRow);
-
-				for (size_t rowIndex = 0; rowIndex < s.Rows.size(); rowIndex++)
-				{
-					if (rowIndex == pivotRowIndex)
-						continue;
-
-					Subtract(pivotRow, coefficient, &s.Rows[rowIndex]);
-				}
-			}
-
-			// Have we been able to find any new values to solve?
-			size_t canBeSolvedAfter = ranges::count_if(s.Rows,
-				[](const Row& r)
-				{
-					return r.Coefficients.size() == 1;
-				});
-
-			if (canBeSolvedAfter == canBeSolvedBefore)
-			{
-				ranges::copy(s.Values, inserter(allValuesFound, allValuesFound.begin()));
-				break;
-			}
-
-			while (true)
-			{
-				// Direct solves from single term rows
-				vector<string> newValues;
-				for (size_t rowIndex = 0; rowIndex < s.Rows.size(); rowIndex++)
-				{
-					if (s.Rows[rowIndex].Coefficients.size() == 1)
-					{
-						pair<string, double> coefficientValue = *s.Rows[rowIndex].Coefficients.begin();
-						Vec2Double v = s.Rows[rowIndex].Value;
-						assert(isnan(1.0 / coefficientValue.second) == false);
-						assert(isinf(1.0 / coefficientValue.second) == false);
-						v.X *= 1.0 / coefficientValue.second;
-						v.Y *= 1.0 / coefficientValue.second;
-						assert(isnan(v.X) == false);
-						assert(isinf(v.X) == false);
-						s.Values[coefficientValue.first] = v;
-
-						newValues.push_back(coefficientValue.first);
-					}
-				}
-
-				if (newValues.size() == 0)
-					break;
-
-				// Eliminate those rows
-				auto toErase = ranges::partition(s.Rows,
-					[](const Row& r)
-					{
-						return r.Coefficients.size() != 1;
-					});
-				s.Rows.erase(toErase.begin(), toErase.end());
-
-				// Substitute in all newly known values
-				for (const string& knownVariable : newValues)
-				{
-					for (size_t rowIndex = 0; rowIndex < s.Rows.size(); rowIndex++)
-					{
-						Substitute(knownVariable, s.Values.at(knownVariable), &s.Rows[rowIndex]);
-					}
-				}
-			}
-
-			if (s.Values.contains(lookingFor))
-			{
-				return s.Values.at(lookingFor);
-			}
+			pair<string, double> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
+			Vec2Double v = sys.Rows[rowIndex].Value;
+			assert(isnan(1.0 / coefficientValue.second) == false);
+			assert(isinf(1.0 / coefficientValue.second) == false);
+			v.X *= 1.0 / coefficientValue.second;
+			v.Y *= 1.0 / coefficientValue.second;
+			assert(isnan(v.X) == false);
+			assert(isinf(v.X) == false);
+			sys.Values[coefficientValue.first] = v;
 		}
 	}
+
+	// Shouldn't need to do any further substitution for the puzzle inputs
+	assert(sys.Values.contains(lookingFor));
+	return sys.Values.at(lookingFor);
 }
 
 static void Puzzle07_A(const string& filename)
@@ -506,7 +369,7 @@ static void Puzzle07_B(const string& filename)
 
 	System sys;
 	ParseSystem(&sys);
-	Vec2Double answer = Solve(sys, lookingFor);
+	Vec2Double answer = Solve(&sys, lookingFor);
 
 	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
 }
