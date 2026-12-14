@@ -2,21 +2,43 @@
 
 using namespace std;
 
-static string dummy =
-R"()";
-
 namespace Puzzle09_2026_Types
 {
+	enum Direction : int32_t
+	{
+		Up = 0,
+		Down = 1,
+		Left = 2,
+		Right = 3,
+
+		Invalid = 1,
+	};
+
+	enum TileProperties : uint8_t
+	{
+		BlockedMask = 0b00001111,
+		BlockedUp = 1 << 0,
+		BlockedDown = 1 << 1,
+		BlockedLeft = 1 << 2,
+		BlockedRight = 1 << 3,
+
+		ConnectedMask = 0b11110000,
+		ConnectedUp = 1 << 4,
+		ConnectedDown = 1 << 5,
+		ConnectedLeft = 1 << 6,
+		ConnectedRight = 1 << 7,
+	};
+
+	struct PipeFollowingInstructions
+	{
+		vector<array<Direction, 4>> Movement;
+		array<Vec2Int, 4> Directions;
+	};
 }
 
 using namespace Puzzle09_2026_Types;
 
-static Vec2Int ToVec(const Point2& p)
-{
-	return { (int32_t)p.X, (int32_t)p.Y };
-}
-
-static int64_t CostToPrint(const ArrayMap2D& pcb)
+static int64_t CostToPrint(const uArrayMap2D& pcb)
 {
 	array<int64_t, 128> baseCost{};
 	baseCost['|'] = 2;
@@ -37,135 +59,151 @@ static int64_t CostToPrint(const ArrayMap2D& pcb)
 	return cost;
 }
 
-static void PopulateDeterministicTraces(ArrayMap2D* pcbPtr)
+static void PopulateDeterministicTraces(uArrayMap2D* pcbPtr)
 {
-	ArrayMap2D& pcb = (*pcbPtr);
+	uArrayMap2D& pcb = (*pcbPtr);
 
-	const uint32_t blockedUp = 1 << 0;
-	const uint32_t blockedDown = 1 << 1;
-	const uint32_t blockedLeft = 1 << 2;
-	const uint32_t blockedRight = 1 << 3;
+	vector<uint8_t> tilePropertiesBuffer(pcb.GetWidth() * pcb.GetHeight());
+	ArrayWrapper2D<uint8_t> tileProperties(tilePropertiesBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
 
-	vector<uint32_t> blockedBuffer(pcb.GetWidth() * pcb.GetHeight());
-	ArrayWrapper2D<uint32_t> blocked(blockedBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
+	const uint8_t blockedMask = 0b00001111;
+	const uint8_t blockedUp = 1 << 0;
+	const uint8_t blockedDown = 1 << 1;
+	const uint8_t blockedLeft = 1 << 2;
+	const uint8_t blockedRight = 1 << 3;
 
-	const uint32_t connectedUp = 1 << 0;
-	const uint32_t connectedDown = 1 << 1;
-	const uint32_t connectedLeft = 1 << 2;
-	const uint32_t connectedRight = 1 << 3;
+	const uint8_t connectedMask = 0b11110000;
+	const uint8_t connectedUp = 1 << 4;
+	const uint8_t connectedDown = 1 << 5;
+	const uint8_t connectedLeft = 1 << 6;
+	const uint8_t connectedRight = 1 << 7;
 
-	vector<uint32_t> connectedBuffer(pcb.GetWidth() * pcb.GetHeight());
-	ArrayWrapper2D<uint32_t> connected(connectedBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
+	const size_t numPropertyCombinations = 256;
+	vector<char> propertyToTrace(numPropertyCombinations);
 
-	map<uint32_t, char> blockedToTrace;
-	blockedToTrace[blockedUp | blockedRight] = '7';
-	blockedToTrace[blockedRight | blockedDown] = 'J';
-	blockedToTrace[blockedDown | blockedLeft] = 'L';
-	blockedToTrace[blockedLeft | blockedUp] = 'F';
-	blockedToTrace[blockedUp | blockedDown] = '-';
-	blockedToTrace[blockedLeft | blockedRight] = '|';
+	propertyToTrace[blockedUp | blockedRight] = '7';
+	propertyToTrace[blockedRight | blockedDown] = 'J';
+	propertyToTrace[blockedDown | blockedLeft] = 'L';
+	propertyToTrace[blockedLeft | blockedUp] = 'F';
+	propertyToTrace[blockedUp | blockedDown] = '-';
+	propertyToTrace[blockedLeft | blockedRight] = '|';
+	propertyToTrace[connectedUp | connectedRight] = 'L';
+	propertyToTrace[connectedRight | connectedDown] = 'F';
+	propertyToTrace[connectedDown | connectedLeft] = '7';
+	propertyToTrace[connectedLeft | connectedUp] = 'J';
+	propertyToTrace[connectedUp | connectedDown] = '|';
+	propertyToTrace[connectedLeft | connectedRight] = '-';
 
-	map<uint32_t, char> connectedToTrace;
-	connectedToTrace[connectedUp | connectedRight] = 'L';
-	connectedToTrace[connectedRight | connectedDown] = 'F';
-	connectedToTrace[connectedDown | connectedLeft] = '7';
-	connectedToTrace[connectedLeft | connectedUp] = 'J';
-	connectedToTrace[connectedUp | connectedDown] = '|';
-	connectedToTrace[connectedLeft | connectedRight] = '-';
-
-	for (int64_t i = 0; i < max(pcb.GetWidth(), pcb.GetHeight()); i++)
+	vector<Vec2Int> unknowns;
+	unknowns.reserve(pcb.GetWidth() * pcb.GetHeight());
+	for (const auto& p : pcb.Grid())
 	{
-		for (const auto& p : pcb.Grid())
+		if (p.second == '.')
+		{
+			unknowns.push_back(p.first);
+		}
+	}
+
+	while (true)
+	{
+		for (const Vec2Int& p : unknowns)
 		{
 			{
-				Point2 up = p.first + Point2::Up();
-				switch (pcb(up))
+				switch (pcb(p + Vec2Int::Up()))
 				{
 				case '#':
 				case 'J':
 				case 'L':
 				case '-':
-					blocked(ToVec(p.first)) |= blockedUp;
+					tileProperties(p) |= blockedUp;
 					break;
 				case 'F':
 				case '7':
 				case '|':
-					connected(ToVec(p.first)) |= connectedUp;
+					tileProperties(p) |= connectedUp;
 				}
 			}
 
 			{
-				Point2 down = p.first + Point2::Down();
-				switch (pcb(down))
+				switch (pcb(p + Vec2Int::Down()))
 				{
 				case '#':
 				case 'F':
 				case '7':
 				case '-':
-					blocked(ToVec(p.first)) |= blockedDown;
+					tileProperties(p) |= blockedDown;
 					break;
 				case 'J':
 				case 'L':
 				case '|':
-					connected(ToVec(p.first)) |= connectedDown;
+					tileProperties(p) |= connectedDown;
 				}
 			}
 
 			{
-				Point2 left = p.first + Point2::Left();
-				switch (pcb(left))
+				switch (pcb(p + Vec2Int::Left()))
 				{
 				case '#':
 				case 'J':
 				case '7':
 				case '|':
-					blocked(ToVec(p.first)) |= blockedLeft;
+					tileProperties(p) |= blockedLeft;
 					break;
 				case 'F':
 				case 'L':
 				case '-':
-					connected(ToVec(p.first)) |= connectedLeft;
+					tileProperties(p) |= connectedLeft;
 				}
 			}
 
 			{
-				Point2 right = p.first + Point2::Right();
-				switch (pcb(right))
+				switch (pcb(p + Vec2Int::Right()))
 				{
 				case '#':
 				case 'F':
 				case 'L':
 				case '|':
-					blocked(ToVec(p.first)) |= blockedRight;
+					tileProperties(p) |= blockedRight;
 					break;
 				case 'J':
 				case '7':
 				case '-':
-					connected(ToVec(p.first)) |= connectedRight;
+					tileProperties(p) |= connectedRight;
 				}
 			}
 		}
 
 		bool madeChanges = false;
-		for (const auto& p : pcb.Grid())
+		for (size_t i = 0; i < unknowns.size(); i++)
 		{
-			if (p.second != '.')
-				continue;
+			const Vec2Int p = unknowns[i];
 
-			uint32_t blockedState = blocked(ToVec(p.first));
-			assert(popcount(blockedState) <= 2 || p.second == '#');
-			if (blockedToTrace.contains(blockedState))
+			assert(pcb(p) == '.');
+
+			bool isNowKnown = false;
+
+			uint8_t blockedState = tileProperties(p) & blockedMask;
+			assert(popcount(blockedState) <= 2 || pcb(p) == '#');
+			if (propertyToTrace[blockedState])
 			{
-				pcb(p.first) = blockedToTrace.at(blockedState);
+				pcb(p) = propertyToTrace.at(blockedState);
 				madeChanges = true;
+				isNowKnown = true;
 			}
 
-			uint32_t connectedState = connected(ToVec(p.first));
-			assert(popcount(connectedState) <= 2 || p.second == '#');
-			if (connectedToTrace.contains(connectedState))
+			uint32_t connectedState = tileProperties(p) & connectedMask;
+			assert(popcount(connectedState) <= 2 || pcb(p) == '#');
+			if (propertyToTrace[connectedState])
 			{
-				pcb(p.first) = connectedToTrace.at(connectedState);
+				pcb(p) = propertyToTrace.at(connectedState);
 				madeChanges = true;
+				isNowKnown = true;
+			}
+
+			if (isNowKnown)
+			{
+				swap(unknowns[i], unknowns.back());
+				unknowns.pop_back();
 			}
 		}
 
@@ -176,221 +214,250 @@ static void PopulateDeterministicTraces(ArrayMap2D* pcbPtr)
 	}
 }
 
-static Point2 FindEndPointOf(const ArrayMap2D& pcb, Point2 location, Point2 direction)
+
+static PipeFollowingInstructions MakePipeFollowingInstructions()
 {
-	map<pair<char, Point2>, Point2> movement;
+	PipeFollowingInstructions ret;
 
-	movement[{ '|', Point2::Up() }] = Point2::Up();
-	movement[{ '|', Point2::Down() }] = Point2::Down();
+	const size_t alphabetSize = 128;
+	ret.Movement.resize(alphabetSize);
 
-	movement[{ '-', Point2::Left() }] = Point2::Left();
-	movement[{ '-', Point2::Right() }] = Point2::Right();
+	ret.Movement['|'][Direction::Up] = Direction::Up;
+	ret.Movement['|'][Direction::Down] = Direction::Down;
 
-	movement[{ 'F', Point2::Up() }] = Point2::Right();
-	movement[{ 'F', Point2::Left() }] = Point2::Down();
+	ret.Movement['-'][Direction::Left] = Direction::Left;
+	ret.Movement['-'][Direction::Right] = Direction::Right;
 
-	movement[{ '7', Point2::Right() }] = Point2::Down();
-	movement[{ '7', Point2::Up() }] = Point2::Left();
+	ret.Movement['F'][Direction::Up] = Direction::Right;
+	ret.Movement['F'][Direction::Left] = Direction::Down;
 
-	movement[{ 'J', Point2::Down() }] = Point2::Left();
-	movement[{ 'J', Point2::Right() }] = Point2::Up();
+	ret.Movement['7'][Direction::Right] = Direction::Down;
+	ret.Movement['7'][Direction::Up] = Direction::Left;
 
-	movement[{ 'L', Point2::Down() }] = Point2::Right();
-	movement[{ 'L', Point2::Left() }] = Point2::Up();
+	ret.Movement['J'][Direction::Down] = Direction::Left;
+	ret.Movement['J'][Direction::Right] = Direction::Up;
 
+	ret.Movement['L'][Direction::Down] = Direction::Right;
+	ret.Movement['L'][Direction::Left] = Direction::Up;
+
+	ret.Directions[Direction::Up] = Vec2Int::Up();
+	ret.Directions[Direction::Down] = Vec2Int::Down();
+	ret.Directions[Direction::Left] = Vec2Int::Left();
+	ret.Directions[Direction::Right] = Vec2Int::Right();
+
+	return ret;
+}
+
+static Vec2Int FindEndPointOf(const uArrayMap2D& pcb, const PipeFollowingInstructions& inst, Vec2Int location, Direction direction)
+{
 	while (pcb(location) != '.')
 	{
-		Point2 newDirection = movement.at({ pcb(location), direction });
+		Direction newDirection = inst.Movement[pcb(location)][direction];
 		direction = newDirection;
-		location = location + direction;
+		location = location + inst.Directions[direction];
 	}
 
 	return location;
 }
 
-static void PopulateDeterministicTracesIncludingDoubles(ArrayMap2D* pcbPtr)
+static pair<uint8_t, uint8_t> OtherEndToBlocked(const Vec2Int& diff)
 {
-	ArrayMap2D& pcb = (*pcbPtr);
+	if (diff == Vec2Int::Up()) return { TileProperties::BlockedUp, TileProperties::BlockedDown };
+	if (diff==Vec2Int::Down()) return { TileProperties::BlockedDown, TileProperties::BlockedUp };
+	if (diff==Vec2Int::Left()) return { TileProperties::BlockedLeft, TileProperties::BlockedRight };
+	if (diff==Vec2Int::Right()) return { TileProperties::BlockedRight, TileProperties::BlockedLeft };
+	assert(false);
+	return {};
+}
 
-	const uint32_t blockedUp = 1 << 0;
-	const uint32_t blockedDown = 1 << 1;
-	const uint32_t blockedLeft = 1 << 2;
-	const uint32_t blockedRight = 1 << 3;
+static void PopulateDeterministicTracesIncludingDoubles(uArrayMap2D* pcbPtr)
+{
+	uArrayMap2D& pcb = (*pcbPtr);
 
-	vector<uint32_t> blockedBuffer(pcb.GetWidth() * pcb.GetHeight());
-	ArrayWrapper2D<uint32_t> blocked(blockedBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
+	vector<uint8_t> tilePropertiesBuffer(pcb.GetWidth() * pcb.GetHeight());
+	ArrayWrapper2D<uint8_t> tileProperties(tilePropertiesBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
 
-	const uint32_t connectedUp = 1 << 0;
-	const uint32_t connectedDown = 1 << 1;
-	const uint32_t connectedLeft = 1 << 2;
-	const uint32_t connectedRight = 1 << 3;
+	const size_t numPropertyCombinations = 256;
+	vector<char> propertyToTrace(numPropertyCombinations);
 
-	vector<uint32_t> connectedBuffer(pcb.GetWidth() * pcb.GetHeight());
-	ArrayWrapper2D<uint32_t> connected(connectedBuffer.data(), (int32_t)pcb.GetWidth(), (int32_t)pcb.GetHeight());
+	propertyToTrace[TileProperties::BlockedUp | TileProperties::BlockedRight] = '7';
+	propertyToTrace[TileProperties::BlockedRight | TileProperties::BlockedDown] = 'J';
+	propertyToTrace[TileProperties::BlockedDown | TileProperties::BlockedLeft] = 'L';
+	propertyToTrace[TileProperties::BlockedLeft | TileProperties::BlockedUp] = 'F';
+	propertyToTrace[TileProperties::BlockedUp | TileProperties::BlockedDown] = '-';
+	propertyToTrace[TileProperties::BlockedLeft | TileProperties::BlockedRight] = '|';
+	propertyToTrace[TileProperties::ConnectedUp | TileProperties::ConnectedRight] = 'L';
+	propertyToTrace[TileProperties::ConnectedRight | TileProperties::ConnectedDown] = 'F';
+	propertyToTrace[TileProperties::ConnectedDown | TileProperties::ConnectedLeft] = '7';
+	propertyToTrace[TileProperties::ConnectedLeft | TileProperties::ConnectedUp] = 'J';
+	propertyToTrace[TileProperties::ConnectedUp | TileProperties::ConnectedDown] = '|';
+	propertyToTrace[TileProperties::ConnectedLeft | TileProperties::ConnectedRight] = '-';
 
-	map<uint32_t, char> blockedToTrace;
-	blockedToTrace[blockedUp | blockedRight] = '7';
-	blockedToTrace[blockedRight | blockedDown] = 'J';
-	blockedToTrace[blockedDown | blockedLeft] = 'L';
-	blockedToTrace[blockedLeft | blockedUp] = 'F';
-	blockedToTrace[blockedUp | blockedDown] = '-';
-	blockedToTrace[blockedLeft | blockedRight] = '|';
+	PipeFollowingInstructions pipeMovement = MakePipeFollowingInstructions();
 
-	map<uint32_t, char> connectedToTrace;
-	connectedToTrace[connectedUp | connectedRight] = 'L';
-	connectedToTrace[connectedRight | connectedDown] = 'F';
-	connectedToTrace[connectedDown | connectedLeft] = '7';
-	connectedToTrace[connectedLeft | connectedUp] = 'J';
-	connectedToTrace[connectedUp | connectedDown] = '|';
-	connectedToTrace[connectedLeft | connectedRight] = '-';
-
-	map<Point2, pair<uint32_t, uint32_t>> otherEndToBlocked;
-	otherEndToBlocked[Point2::Up()] = { blockedUp, blockedDown };
-	otherEndToBlocked[Point2::Down()] = { blockedDown, blockedUp };
-	otherEndToBlocked[Point2::Left()] = { blockedLeft, blockedRight };
-	otherEndToBlocked[Point2::Right()] = { blockedRight, blockedLeft };
-
-	for (int64_t i = 0; i < 1000000; i++)
+	vector<Vec2Int> unknowns;
+	unknowns.reserve(pcb.GetWidth() * pcb.GetHeight());
+	for (const auto& p : pcb.Grid())
 	{
-		for (const auto& p : pcb.Grid())
+		if (p.second == '.')
+		{
+			unknowns.push_back(p.first);
+		}
+	}
+
+	while (true)
+	{
+		for (const Vec2Int& p : unknowns)
 		{
 			{
-				Point2 up = p.first + Point2::Up();
-				switch (pcb(up))
+				switch (pcb(p + Vec2Int::Up()))
 				{
 				case '#':
 				case 'J':
 				case 'L':
 				case '-':
-					blocked(ToVec(p.first)) |= blockedUp;
+					tileProperties(p) |= TileProperties::BlockedUp;
 					break;
 				case 'F':
 				case '7':
 				case '|':
-					connected(ToVec(p.first)) |= connectedUp;
+					tileProperties(p) |= TileProperties::ConnectedUp;
 				}
 			}
 
 			{
-				Point2 down = p.first + Point2::Down();
-				switch (pcb(down))
+				switch (pcb(p + Vec2Int::Down()))
 				{
 				case '#':
 				case 'F':
 				case '7':
 				case '-':
-					blocked(ToVec(p.first)) |= blockedDown;
+					tileProperties(p) |= TileProperties::BlockedDown;
 					break;
 				case 'J':
 				case 'L':
 				case '|':
-					connected(ToVec(p.first)) |= connectedDown;
+					tileProperties(p) |= TileProperties::ConnectedDown;
 				}
 			}
 
 			{
-				Point2 left = p.first + Point2::Left();
-				switch (pcb(left))
+				switch (pcb(p + Vec2Int::Left()))
 				{
 				case '#':
 				case 'J':
 				case '7':
 				case '|':
-					blocked(ToVec(p.first)) |= blockedLeft;
+					tileProperties(p) |= TileProperties::BlockedLeft;
 					break;
 				case 'F':
 				case 'L':
 				case '-':
-					connected(ToVec(p.first)) |= connectedLeft;
+					tileProperties(p) |= TileProperties::ConnectedLeft;
 				}
 			}
 
 			{
-				Point2 right = p.first + Point2::Right();
-				switch (pcb(right))
+				switch (pcb(p + Vec2Int::Right()))
 				{
 				case '#':
 				case 'F':
 				case 'L':
 				case '|':
-					blocked(ToVec(p.first)) |= blockedRight;
+					tileProperties(p) |= TileProperties::BlockedRight;
 					break;
 				case 'J':
 				case '7':
 				case '-':
-					connected(ToVec(p.first)) |= connectedRight;
+					tileProperties(p) |= TileProperties::ConnectedRight;
 				}
 			}
 		}
 
-		for (const auto& p : pcb.Grid())
+		for (const Vec2Int& p : unknowns)
 		{
-			if (connected(ToVec(p.first)) == connectedUp)
+			uint8_t connectedTileProperties = tileProperties(p) & TileProperties::ConnectedMask;
+			if (connectedTileProperties == TileProperties::ConnectedUp)
 			{
-				Point2 otherEnd = FindEndPointOf(pcb, p.first + Point2::Up(), Point2::Up());
-				if (ManhattanDistance(p.first, otherEnd) == 1)
+				Vec2Int otherEnd = FindEndPointOf(pcb, pipeMovement, p + Vec2Int::Up(), Direction::Up);
+				assert(pcb(otherEnd) == '.');
+				if (ManhattanDistance(p, otherEnd) == 1)
 				{
-					Point2 diff = otherEnd - p.first;
-					pair<uint32_t, uint32_t> blockedFlags = otherEndToBlocked.at(diff);
-					blocked(ToVec(p.first)) |= blockedFlags.first;
-					blocked(ToVec(otherEnd)) |= blockedFlags.second;
+					Vec2Int diff = otherEnd - p;
+					pair<uint32_t, uint32_t> blockedFlags = OtherEndToBlocked(diff);
+					tileProperties(p) |= blockedFlags.first;
+					tileProperties(otherEnd) |= blockedFlags.second;
 				}
 			}
-			else if (connected(ToVec(p.first)) == connectedDown)
+			else if (connectedTileProperties == TileProperties::ConnectedDown)
 			{
-				Point2 otherEnd = FindEndPointOf(pcb, p.first + Point2::Down(), Point2::Down());
-				if (ManhattanDistance(p.first, otherEnd) == 1)
+				Vec2Int otherEnd = FindEndPointOf(pcb, pipeMovement, p + Vec2Int::Down(), Direction::Down);
+				assert(pcb(otherEnd) == '.');
+				if (ManhattanDistance(p, otherEnd) == 1)
 				{
-					Point2 diff = otherEnd - p.first;
-					pair<uint32_t, uint32_t> blockedFlags = otherEndToBlocked.at(diff);
-					blocked(ToVec(p.first)) |= blockedFlags.first;
-					blocked(ToVec(otherEnd)) |= blockedFlags.second;
+					Vec2Int diff = otherEnd - p;
+					pair<uint32_t, uint32_t> blockedFlags = OtherEndToBlocked(diff);
+					tileProperties(p) |= blockedFlags.first;
+					tileProperties(otherEnd) |= blockedFlags.second;
 				}
 			}
-			else if (connected(ToVec(p.first)) == connectedLeft)
+			else if (connectedTileProperties == TileProperties::ConnectedLeft)
 			{
-				Point2 otherEnd = FindEndPointOf(pcb, p.first + Point2::Left(), Point2::Left());
-				if (ManhattanDistance(p.first, otherEnd) == 1)
+				Vec2Int otherEnd = FindEndPointOf(pcb, pipeMovement, p + Vec2Int::Left(), Direction::Left);
+				assert(pcb(otherEnd) == '.');
+				if (ManhattanDistance(p, otherEnd) == 1)
 				{
-					Point2 diff = otherEnd - p.first;
-					pair<uint32_t, uint32_t> blockedFlags = otherEndToBlocked.at(diff);
-					blocked(ToVec(p.first)) |= blockedFlags.first;
-					blocked(ToVec(otherEnd)) |= blockedFlags.second;
+					Vec2Int diff = otherEnd - p;
+					pair<uint32_t, uint32_t> blockedFlags = OtherEndToBlocked(diff);
+					tileProperties(p) |= blockedFlags.first;
+					tileProperties(otherEnd) |= blockedFlags.second;
 				}
 			}
-			else if (connected(ToVec(p.first)) == connectedRight)
+			else if (connectedTileProperties == TileProperties::ConnectedRight)
 			{
-				Point2 otherEnd = FindEndPointOf(pcb, p.first + Point2::Right(), Point2::Right());
-				if (ManhattanDistance(p.first, otherEnd) == 1)
+				Vec2Int otherEnd = FindEndPointOf(pcb, pipeMovement, p + Vec2Int::Right(), Direction::Right);
+				assert(pcb(otherEnd) == '.');
+				if (ManhattanDistance(p, otherEnd) == 1)
 				{
-					Point2 diff = otherEnd - p.first;
-					pair<uint32_t, uint32_t> blockedFlags = otherEndToBlocked.at(diff);
-					blocked(ToVec(p.first)) |= blockedFlags.first;
-					blocked(ToVec(otherEnd)) |= blockedFlags.second;
+					Vec2Int diff = otherEnd - p;
+					pair<uint32_t, uint32_t> blockedFlags = OtherEndToBlocked(diff);
+					tileProperties(p) |= blockedFlags.first;
+					tileProperties(otherEnd) |= blockedFlags.second;
 				}
 			}
 		}
 
 		bool madeChanges = false;
-		for (const auto& p : pcb.Grid())
+		for (size_t i = 0; i < unknowns.size(); i++)
 		{
-			if (p.second != '.')
-				continue;
+			const Vec2Int p = unknowns[i];
 
-			uint32_t blockedState = blocked(ToVec(p.first));
-			assert(popcount(blockedState) <= 2 || p.second == '#');
-			if (blockedToTrace.contains(blockedState))
+			assert(pcb(p) == '.');
+
+			bool isNowKnown = false;
+
+			uint8_t blockedState = tileProperties(p) & TileProperties::BlockedMask;
+			assert(popcount(blockedState) <= 2 || pcb(p) == '#');
+			if (propertyToTrace[blockedState])
 			{
-				pcb(p.first) = blockedToTrace.at(blockedState);
+				pcb(p) = propertyToTrace.at(blockedState);
 				madeChanges = true;
+				isNowKnown = true;
 			}
 
-			uint32_t connectedState = connected(ToVec(p.first));
-			assert(popcount(connectedState) <= 2 || p.second == '#');
-			if (connectedToTrace.contains(connectedState))
+			uint32_t connectedState = tileProperties(p) & TileProperties::ConnectedMask;
+			assert(popcount(connectedState) <= 2 || pcb(p) == '#');
+			if (propertyToTrace[connectedState])
 			{
-				pcb(p.first) = connectedToTrace.at(connectedState);
+				pcb(p) = propertyToTrace.at(connectedState);
 				madeChanges = true;
+				isNowKnown = true;
+			}
+
+			if (isNowKnown)
+			{
+				swap(unknowns[i], unknowns.back());
+				unknowns.pop_back();
 			}
 		}
 
@@ -401,48 +468,36 @@ static void PopulateDeterministicTracesIncludingDoubles(ArrayMap2D* pcbPtr)
 	}
 }
 
-static void Puzzle09_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	ArrayMap2D pcb = ReadArrayMap(input, '#');
-
-	PopulateDeterministicTraces(&pcb);
-
-	int64_t answer = CostToPrint(pcb);
-	printf("[2026] Puzzle09_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle09_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	ArrayMap2D pcb = ReadArrayMap(input, '#');
-
-	PopulateDeterministicTracesIncludingDoubles(&pcb);
-
-	//pcb.Print();
-
-	int64_t answer = CostToPrint(pcb);
-	printf("[2026] Puzzle09_B: %" PRId64 "\n", answer);
-}
-
 void Puzzle09_A_2026()
 {
-	Puzzle09_A(R"(.\AoCInput\2026\Puzzle09.txt)");
+	MemArenaConfig cfg;
+	cfg.LargeBlockRegionSize = 20 * 1024;
 
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2026, 9, 1, answer);
+	MemArena_Configure(cfg);
+	{
+		uArrayMap2D pcb = ReaduArrayMap('#');
+
+		PopulateDeterministicTraces(&pcb);
+		int64_t answer = CostToPrint(pcb);
+
+		PuzzleOutput::Submit(2026, 9, 1, answer);
+	}
+	MemArena_Reset();
 }
 
 void Puzzle09_B_2026()
 {
-	Puzzle09_B(R"(.\AoCInput\2026\Puzzle09.txt)");
+	MemArenaConfig cfg;
+	cfg.LargeBlockRegionSize = 20 * 1024;
 
-	int32_t answer = 0;
-	PuzzleOutput::Submit(2026, 9, 2, answer);
+	MemArena_Configure(cfg);
+	{
+		uArrayMap2D pcb = ReaduArrayMap('#');
+
+		PopulateDeterministicTracesIncludingDoubles(&pcb);
+		int64_t answer = CostToPrint(pcb);
+
+		PuzzleOutput::Submit(2026, 9, 2, answer);
+	}
+	MemArena_Reset();
 }
