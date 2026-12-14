@@ -542,15 +542,11 @@ static int32_t ShortestPath(const UncompressedState& uncompressedStart,
 	priorityQueue.reserve(expectedMaxQueueSize);
 	priorityQueue.push_back({ 0, compressedStart });
 
-	MaxValue<size_t> biggestQueue;
-
 	auto enqueue = [&](const CompressedSearchNode& s)
 		{
 			priorityQueue.push_back(s);
 			assert(priorityQueue.size() <= expectedMaxQueueSize);
 			ranges::push_heap(priorityQueue);
-
-			biggestQueue.Update(priorityQueue.size());
 		};
 
 	auto dequeue = [&]()
@@ -588,9 +584,9 @@ static int32_t ShortestPath(const UncompressedState& uncompressedStart,
 			int32_t tentativeGScore = gScore.At(current.State) + neighbour.Distance;
 			if (gScore.FindOrDefault(compressedNeighbour, numeric_limits<int32_t>::max()) > tentativeGScore)
 			{
-				gScore.Set(compressedNeighbour, static_cast<int32_t>(tentativeGScore));
+				gScore.Set(compressedNeighbour, tentativeGScore);
 				int32_t priority = tentativeGScore + Heuristic(neighbour.State, burrow);
-				enqueue({ static_cast<int32_t>(-priority), compressedNeighbour });
+				enqueue({ -priority, compressedNeighbour });
 			}
 		}
 	}
