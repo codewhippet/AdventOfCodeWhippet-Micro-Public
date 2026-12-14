@@ -7,7 +7,7 @@ namespace Puzzle07_2026_Types
 	struct Term
 	{
 		double Weight;
-		string VariableName;
+		int32_t VariableName;
 		Point2 Value;
 
 		auto operator<=>(const Term&) const = default;
@@ -15,18 +15,18 @@ namespace Puzzle07_2026_Types
 
 	struct Equation
 	{
-		string LHS;
+		int32_t LHS;
 		vector<Term> Terms;
 
 		auto operator<=>(const Equation&) const = default;
 	};
 
-	struct Puzzle
+	struct SystemOfEquations
 	{
-		map<string, set<Equation>> Equations;
-		map<string, Point2> Values;
+		NameDictionary VariableNames{ 2 * 1024 };
+		map<int32_t, set<Equation>> Equations;
+		map<int32_t, Point2> Values;
 	};
-
 
 	struct Vec2Double
 	{
@@ -40,7 +40,7 @@ namespace Puzzle07_2026_Types
 		Vec2Double Value;
 	};
 
-	struct System
+	struct GaussianSystem
 	{
 		vector<string> Variables;
 		vector<Row> Rows;
@@ -68,52 +68,59 @@ static Point2 ReadVec()
 	return v;
 }
 
-static void FormEquationsFromBetweenRelationship(const string& mid, const string& a, const string& b, Puzzle* p)
+static void FormEquationsFromBetweenRelationship(const string& mid, const string& a, const string& b, SystemOfEquations* p)
 {
+	int32_t idMid = p->VariableNames.IdFromName(mid.c_str());
+	int32_t idA = p->VariableNames.IdFromName(a.c_str());
+	int32_t idB = p->VariableNames.IdFromName(b.c_str());
+
 	{
 		Equation eq;
-		eq.LHS = mid;
-		eq.Terms.push_back({ 0.5, a });
-		eq.Terms.push_back({ 0.5, b });
+		eq.LHS = idMid;
+		eq.Terms.push_back({ 0.5, idA });
+		eq.Terms.push_back({ 0.5, idB });
 		p->Equations[eq.LHS].insert(eq);
 	}
 
 	{
 		Equation eq;
-		eq.LHS = a;
-		eq.Terms.push_back({ 2.0, mid });
-		eq.Terms.push_back({ -1.0, b });
+		eq.LHS = idA;
+		eq.Terms.push_back({ 2.0, idMid });
+		eq.Terms.push_back({ -1.0, idB });
 		p->Equations[eq.LHS].insert(eq);
 	}
 
 	{
 		Equation eq;
-		eq.LHS = b;
-		eq.Terms.push_back({ 2.0, mid });
-		eq.Terms.push_back({ -1.0, a });
+		eq.LHS = idB;
+		eq.Terms.push_back({ 2.0, idMid });
+		eq.Terms.push_back({ -1.0, idA });
 		p->Equations[eq.LHS].insert(eq);
 	}
 }
 
-static void FormEquationsFromFromRelationship(const string& from, const string& to, const Point2& offset, Puzzle* p)
+static void FormEquationsFromFromRelationship(const string& from, const string& to, const Point2& offset, SystemOfEquations* p)
 {
+	int32_t idFrom = p->VariableNames.IdFromName(from.c_str());
+	int32_t idTo = p->VariableNames.IdFromName(to.c_str());
+
 	{
 		Equation eq;
-		eq.LHS = to;
-		eq.Terms.push_back({ 1.0, from });
-		eq.Terms.push_back({ 1.0, "", offset });
+		eq.LHS = idTo;
+		eq.Terms.push_back({ 1.0, idFrom });
+		eq.Terms.push_back({ 1.0, -1, offset });
 		p->Equations[eq.LHS].insert(eq);
 	}
 	{
 		Equation eq;
-		eq.LHS = from;
-		eq.Terms.push_back({ 1.0, to });
-		eq.Terms.push_back({ 1.0, "", offset });
+		eq.LHS = idFrom;
+		eq.Terms.push_back({ 1.0, idTo });
+		eq.Terms.push_back({ 1.0, -1, offset });
 		p->Equations[eq.LHS].insert(eq);
 	}
 }
 
-void ParsePuzzle(Puzzle* p)
+void ParseSystemOfEquations(SystemOfEquations* p)
 {
 	while (PuzzleInput::NextLine())
 	{
@@ -127,7 +134,7 @@ void ParsePuzzle(Puzzle* p)
 				Parse::DiscardExpected("at ");
 				Point2 coord = ReadVec();
 
-				p->Values[id] = coord;
+				p->Values[p->VariableNames.IdFromName(id.c_str())] = coord;
 			}
 			break;
 
@@ -156,17 +163,17 @@ void ParsePuzzle(Puzzle* p)
 	}
 }
 
-static bool HasValue(const Term& t, const Puzzle& p)
+static bool HasValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName.empty() || p.Values.contains(t.VariableName));
+	return (t.VariableName == -1 || p.Values.contains(t.VariableName));
 }
 
-static Point2 GetValue(const Term& t, const Puzzle& p)
+static Point2 GetValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName.empty() ? t.Value : p.Values.at(t.VariableName));
+	return (t.VariableName == -1 ? t.Value : p.Values.at(t.VariableName));
 }
 
-void ParseSystem(System* sys)
+void ParseGaussianSystem(GaussianSystem* sys)
 {
 	const size_t maxCoefficients = 1024;
 
@@ -271,9 +278,9 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	nonPivotRow->Value.Y -= scale * pivotRow.Value.Y;
 }
 
-static Vec2Double Solve(System* sysPtr, const string& lookingFor)
+static Vec2Double Solve(GaussianSystem* sysPtr, const string& lookingFor)
 {
-	System& sys = *sysPtr;
+	GaussianSystem& sys = *sysPtr;
 
 	// Try to collapse variables into approximate row echelon form
 	for (size_t pivotRowIndex = 0; pivotRowIndex < sys.Rows.size(); pivotRowIndex++)
@@ -325,10 +332,11 @@ static void Puzzle07_A(const string& filename)
 
 	const string& lookingFor = "SHOVEL";
 
-	Puzzle p;
-	ParsePuzzle(&p);
+	SystemOfEquations p;
+	ParseSystemOfEquations(&p);
 
-	while (p.Values.contains(lookingFor) == false)
+	int32_t lookingForId = p.VariableNames.IdFromName(lookingFor.c_str());
+	while (p.Values.contains(lookingForId) == false)
 	{
 		for (const auto& lhs : p.Equations)
 		{
@@ -353,7 +361,7 @@ static void Puzzle07_A(const string& filename)
 		}
 	}
 
-	Point2 answer = p.Values.at(lookingFor);
+	Point2 answer = p.Values.at(lookingForId);
 
 	printf("[2026] Puzzle07_A: %lld,%lld\n", answer.X, answer.Y);
 }
@@ -367,8 +375,8 @@ static void Puzzle07_B(const string& filename)
 
 	const string& lookingFor = "X";
 
-	System sys;
-	ParseSystem(&sys);
+	GaussianSystem sys;
+	ParseGaussianSystem(&sys);
 	Vec2Double answer = Solve(&sys, lookingFor);
 
 	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
