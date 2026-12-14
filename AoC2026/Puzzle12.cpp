@@ -10,6 +10,8 @@ namespace Puzzle12_2026_Types
 		East,
 		South,
 		West,
+
+		Invalid,
 	};
 
 	struct Workshop
@@ -20,6 +22,24 @@ namespace Puzzle12_2026_Types
 }
 
 using namespace Puzzle12_2026_Types;
+
+template <>
+struct std::hash<pair<Edge, Vec2Int>>
+{
+	size_t operator()(const pair<Edge, Vec2Int>& p) const noexcept
+	{
+		uint32_t hash = 0x811c9dc5;
+
+		hash ^= static_cast<int32_t>(p.first);
+		hash *= 0x01000193;
+		hash ^= p.second.X;
+		hash *= 0x01000193;
+		hash ^= p.second.Y;
+		hash *= 0x01000193;
+
+		return hash;
+	}
+};
 
 static shared_ptr<uArrayMap2D> NewArrayMap(char* data, int32_t width, int32_t height, char emptyChar)
 {
@@ -250,13 +270,16 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 
 	const Vec2Int startTile = EdgeEntry(room, enterFrom);
 
+	const size_t maxQueueSize = 64;
 	vector<tuple<int64_t, Edge, Vec2Int>> queue;
+	queue.reserve(maxQueueSize);
 	queue.push_back({ 0, enterFrom, startTile });
 
 	auto enqueue = [&](const tuple<int64_t, Edge, Vec2Int>& s)
 		{
 			queue.push_back(s);
 			ranges::push_heap(queue);
+			assert(queue.capacity() <= maxQueueSize);
 		};
 
 	auto dequeue = [&]()
@@ -267,17 +290,14 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 			return s;
 		};
 
-	map<pair<Edge, Vec2Int>, int64_t> steps;
+	const uint32_t maxStepValues = 1024;
+	HashMap<pair<Edge, Vec2Int>, int64_t> steps(maxStepValues, pair<Edge, Vec2Int>{ Edge::Invalid, 0 });
 	while (queue.size() > 0)
 	{
 		const tuple<int64_t, Edge, Vec2Int> current = dequeue();
 
 		const pair<Edge, Vec2Int> currentKey{ get<1>(current), get<2>(current) };
 		int64_t currentSteps = -get<0>(current);
-		if (steps.contains(currentKey) && steps.at(currentKey) <= currentSteps)
-			continue;
-
-		steps[currentKey] = currentSteps;
 
 		char currentTile = room(currentKey.second);
 		if (currentTile == '#')
@@ -290,8 +310,11 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 			Edge neighbourEntry = OppositeEdge(exit.first);
 			int64_t neighbourSteps = currentSteps + exit.second;
 			const pair<Edge, Vec2Int> neighbourKey{ neighbourEntry, neighbourPosition };
-			if ((steps.contains(neighbourKey) == false) || (steps.at(neighbourKey) > neighbourSteps))
+
+			int64_t existingSteps = steps.FindOrDefault(neighbourKey, numeric_limits<int64_t>::max());
+			if (neighbourSteps < existingSteps)
 			{
+				steps.Insert(neighbourKey, neighbourSteps);
 				enqueue({ -neighbourSteps, neighbourEntry, neighbourPosition });
 			}
 		}
@@ -304,9 +327,9 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 			continue;
 
 		pair<Edge, Vec2Int> exitKey{ OppositeEdge(e), EdgeExit(room, e) };
-		if (steps.contains(exitKey))
+		if (steps.Contains(exitKey))
 		{
-			validExits.push_back({ e, steps.at(exitKey) });
+			validExits.push_back({ e, steps.At(exitKey) });
 		}
 	}
 	return validExits;
