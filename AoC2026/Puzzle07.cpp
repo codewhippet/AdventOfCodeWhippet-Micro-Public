@@ -27,23 +27,22 @@ namespace Puzzle07_2026_Types
 		HashMap<int32_t, Vec2Int> Values{ 512, -1 };
 	};
 
-	struct Vec2Double
+	struct Vec2Float
 	{
-		double X = 0.0;
-		double Y = 0.0;
+		float X = 0.0;
+		float Y = 0.0;
 	};
 
 	struct Row
 	{
-		map<string, double> Coefficients;
-		Vec2Double Value;
+		map<string, float> Coefficients;
+		Vec2Float Value;
 	};
 
 	struct GaussianSystem
 	{
-		vector<string> Variables;
 		vector<Row> Rows;
-		map<string, Vec2Double> Values;
+		map<string, Vec2Float> Values;
 	};
 }
 
@@ -221,8 +220,8 @@ void ParseGaussianSystem(GaussianSystem* sys)
 				Parse::DiscardExpected("at ");
 				Point2 coord = ReadVec();
 
-				row.Value.X = (double)coord.X;
-				row.Value.Y = (double)coord.Y;
+				row.Value.X = static_cast<float>(coord.X);
+				row.Value.Y = static_cast<float>(coord.Y);
 			}
 			break;
 
@@ -246,28 +245,19 @@ void ParseGaussianSystem(GaussianSystem* sys)
 				string otherId = ReadId();
 
 				row.Coefficients[otherId] = -1.0;
-				row.Value.X = (double)offset.X;
-				row.Value.Y = (double)offset.Y;
+				row.Value.X = static_cast<float>(offset.X);
+				row.Value.Y = static_cast<float>(offset.Y);
 			}
 			break;
 		}
 
 		sys->Rows.push_back(row);
 	}
-
-	for (const Row& row : sys->Rows)
-	{
-		ranges::copy(row.Coefficients | views::keys, back_inserter(sys->Variables));
-	}
-
-	ranges::sort(sys->Variables);
-	auto [begin, end] = ranges::unique(sys->Variables);
-	sys->Variables.erase(begin, end);
 }
 
 static void Normalise(const string& coefficient, Row* row)
 {
-	double scale = 1.0 / row->Coefficients.at(coefficient);
+	float scale = 1.0f / row->Coefficients.at(coefficient);
 	assert(isnan(scale) == false);
 	assert(isinf(scale) == false);
 
@@ -288,7 +278,7 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	if (matchingCoefficientIt == nonPivotRow->Coefficients.end())
 		return;
 
-	double scale = nonPivotRow->Coefficients.at(coefficient);
+	float scale = nonPivotRow->Coefficients.at(coefficient);
 	for (const auto& p : pivotRow.Coefficients)
 	{
 		nonPivotRow->Coefficients[p.first] -= scale * p.second;
@@ -305,7 +295,7 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	nonPivotRow->Value.Y -= scale * pivotRow.Value.Y;
 }
 
-static Vec2Double Solve(GaussianSystem* sysPtr, const string& lookingFor)
+static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
 {
 	GaussianSystem& sys = *sysPtr;
 
@@ -334,12 +324,12 @@ static Vec2Double Solve(GaussianSystem* sysPtr, const string& lookingFor)
 	{
 		if (sys.Rows[rowIndex].Coefficients.size() == 1)
 		{
-			pair<string, double> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
-			Vec2Double v = sys.Rows[rowIndex].Value;
+			pair<string, float> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
+			Vec2Float v = sys.Rows[rowIndex].Value;
 			assert(isnan(1.0 / coefficientValue.second) == false);
 			assert(isinf(1.0 / coefficientValue.second) == false);
-			v.X *= 1.0 / coefficientValue.second;
-			v.Y *= 1.0 / coefficientValue.second;
+			v.X *= 1.0f / coefficientValue.second;
+			v.Y *= 1.0f / coefficientValue.second;
 			assert(isnan(v.X) == false);
 			assert(isinf(v.X) == false);
 			sys.Values[coefficientValue.first] = v;
@@ -361,7 +351,7 @@ static void Puzzle07_B(const string& filename)
 
 	GaussianSystem sys;
 	ParseGaussianSystem(&sys);
-	Vec2Double answer = Solve(&sys, lookingFor);
+	Vec2Float answer = Solve(&sys, lookingFor);
 
 	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
 }
@@ -380,8 +370,8 @@ void Puzzle07_A_2026()
 		{
 			if (ranges::all_of(eq.Terms, [&](const Term& t) { return HasValue(t, p); }))
 			{
-				double sumX = 0;
-				double sumY = 0;
+				float sumX = 0;
+				float sumY = 0;
 
 				for (const Term& t : eq.Terms)
 				{
