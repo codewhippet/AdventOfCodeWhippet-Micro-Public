@@ -37,7 +37,10 @@ using namespace Puzzle11_2026_Types;
 
 static vector<Instruction> ParseProgram()
 {
+	const size_t expectedMaxProgLength = 200;
+
 	vector<Instruction> prog;
+	prog.reserve(expectedMaxProgLength);
 
 	while (PuzzleInput::NextLine())
 	{
@@ -138,13 +141,11 @@ static InclusiveRange RangeSub(const InclusiveRange& range, int64_t val)
 	return newRange;
 }
 
-static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_t pc, const InclusiveRange& range)
+static void SingleStep(const vector<Instruction>& prog, int64_t pc, const InclusiveRange& range, vector<InclusiveRange>* dstAccs)
 {
 	assert(range.Lower > -(1ll << 56));
 	assert(range.Upper < (1ll << 56));
 	assert(range.Lower <= range.Upper);
-
-	vector<InclusiveRange> dstAccs;
 
 	const Instruction& inst = prog[pc];
 	switch (inst.Op)
@@ -152,14 +153,14 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 	case Opcode::Add:
 		{
 			InclusiveRange newRange = RangeAdd(range, inst.Val);
-			dstAccs.push_back(newRange);
+			dstAccs->push_back(newRange);
 		}
 		break;
 
 	case Opcode::Sub:
 		{
 			InclusiveRange newRange = RangeSub(range, inst.Val);
-			dstAccs.push_back(newRange);
+			dstAccs->push_back(newRange);
 		}
 		break;
 
@@ -168,22 +169,22 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 			if (range.Upper < inst.Comp)
 			{
 				InclusiveRange newRange = RangeAdd(range, inst.Val);
-				dstAccs.push_back(newRange);
+				dstAccs->push_back(newRange);
 			}
 			else if (range.Lower >= inst.Comp)
 			{
-				dstAccs.push_back(range);
+				dstAccs->push_back(range);
 			}
 			else
 			{
 				InclusiveRange rangeBelow = range;
 				rangeBelow.Upper = inst.Comp - 1;
 				rangeBelow = RangeAdd(rangeBelow, inst.Val);
-				dstAccs.push_back(rangeBelow);
+				dstAccs->push_back(rangeBelow);
 
 				InclusiveRange rangeAbove = range;
 				rangeAbove.Lower = inst.Comp;
-				dstAccs.push_back(rangeAbove);
+				dstAccs->push_back(rangeAbove);
 			}
 		}
 		break;
@@ -193,22 +194,22 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 			if (range.Upper < inst.Comp)
 			{
 				InclusiveRange newRange = RangeSub(range, inst.Val);
-				dstAccs.push_back(newRange);
+				dstAccs->push_back(newRange);
 			}
 			else if (range.Lower >= inst.Comp)
 			{
-				dstAccs.push_back(range);
+				dstAccs->push_back(range);
 			}
 			else
 			{
 				InclusiveRange rangeBelow = range;
 				rangeBelow.Upper = inst.Comp - 1;
 				rangeBelow = RangeSub(rangeBelow, inst.Val);
-				dstAccs.push_back(rangeBelow);
+				dstAccs->push_back(rangeBelow);
 
 				InclusiveRange rangeAbove = range;
 				rangeAbove.Lower = inst.Comp;
-				dstAccs.push_back(rangeAbove);
+				dstAccs->push_back(rangeAbove);
 			}
 		}
 		break;
@@ -217,23 +218,23 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 		{
 			if (range.Upper <= inst.Comp)
 			{
-				dstAccs.push_back(range);
+				dstAccs->push_back(range);
 			}
 			else if (range.Lower >= inst.Comp)
 			{
 				InclusiveRange newRange = RangeAdd(range, inst.Val);
-				dstAccs.push_back(newRange);				
+				dstAccs->push_back(newRange);				
 			}
 			else
 			{
 				InclusiveRange rangeBelow = range;
 				rangeBelow.Upper = inst.Comp;
-				dstAccs.push_back(rangeBelow);
+				dstAccs->push_back(rangeBelow);
 
 				InclusiveRange rangeAbove = range;
 				rangeAbove.Lower = inst.Comp + 1;
 				rangeAbove = RangeAdd(rangeAbove, inst.Val);
-				dstAccs.push_back(rangeAbove);
+				dstAccs->push_back(rangeAbove);
 			}
 		}
 		break;
@@ -242,23 +243,23 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 		{
 			if (range.Upper <= inst.Comp)
 			{
-				dstAccs.push_back(range);
+				dstAccs->push_back(range);
 			}
 			else if (range.Lower > inst.Comp)
 			{
 				InclusiveRange newRange = RangeSub(range, inst.Val);
-				dstAccs.push_back(newRange);
+				dstAccs->push_back(newRange);
 			}
 			else
 			{
 				InclusiveRange rangeBelow = range;
 				rangeBelow.Upper = inst.Comp;
-				dstAccs.push_back(rangeBelow);
+				dstAccs->push_back(rangeBelow);
 
 				InclusiveRange rangeAbove = range;
 				rangeAbove.Lower = inst.Comp + 1;
 				rangeAbove = RangeSub(rangeAbove, inst.Val);
-				dstAccs.push_back(rangeAbove);
+				dstAccs->push_back(rangeAbove);
 			}
 		}
 		break;
@@ -267,28 +268,11 @@ static vector<InclusiveRange> SingleStep(const vector<Instruction>& prog, int64_
 		assert(false);
 		break;
 	}
-
-	return dstAccs;
 }
 
-//int64_t DEBUG_Coverage(const vector<InclusiveRange>& ranges)
-//{
-//	int64_t coverage = 0;
-//	for (const InclusiveRange& range : ranges)
-//	{
-//		assert(range.Lower <= range.Upper);
-//		coverage += range.Weight * (range.Upper - range.Lower + 1);
-//	}
-//	return coverage;
-//}
-
-static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
+static void MergeRanges(const vector<InclusiveRange>& srcRanges, vector<InclusiveRange>* merged)
 {
-	assert(srcRanges.size() > 0);
-	ranges::sort(srcRanges);
-
-	vector<InclusiveRange> merged;
-	merged.reserve(srcRanges.size());
+	assert(ranges::is_sorted(srcRanges));
 
 	InclusiveRange active = srcRanges[0];
 	for (size_t i = 1; i < srcRanges.size(); /*i++*/)
@@ -306,7 +290,7 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 			// We're done with the active range, move on to trying
 			// to merge the next range
 
-			merged.push_back(active);
+			merged->push_back(active);
 			active = next;
 
 			i++;
@@ -324,7 +308,7 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 			InclusiveRange rangeBefore = active;
 			rangeBefore.Upper = next.Lower - 1;
 			assert(rangeBefore.Lower <= rangeBefore.Upper);
-			merged.push_back(rangeBefore);
+			merged->push_back(rangeBefore);
 
 			active.Lower = next.Lower;
 
@@ -356,7 +340,7 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 			InclusiveRange startOfRange = next;
 			startOfRange.Weight += active.Weight;
 			assert(startOfRange.Lower <= startOfRange.Upper);
-			merged.push_back(startOfRange);
+			merged->push_back(startOfRange);
 
 			active.Lower = next.Upper + 1;
 			assert(startOfRange.Lower <= startOfRange.Upper);
@@ -375,7 +359,7 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 			assert(endOfRange.Lower <= endOfRange.Upper);
 
 			active.Weight += next.Weight;
-			merged.push_back(active);
+			merged->push_back(active);
 
 			active = endOfRange;
 
@@ -387,11 +371,7 @@ static vector<InclusiveRange> MergeRanges(vector<InclusiveRange> srcRanges)
 		assert(false);
 	}
 
-	merged.push_back(active);
-
-	//assert(DEBUG_Coverage(srcRanges) == DEBUG_Coverage(merged));
-
-	return merged;
+	merged->push_back(active);
 }
 
 void Puzzle11_A_2026()
@@ -410,26 +390,27 @@ void Puzzle11_B_2026()
 
 	vector<Instruction> prog = ParseProgram();
 
-	vector<InclusiveRange> accs;
-	accs.push_back({});
+	const size_t expectedMaxRanges = 200;
+	array<vector<InclusiveRange>, 2> ranges;
+	ranges[0].reserve(expectedMaxRanges);
+	ranges[1].reserve(expectedMaxRanges);
 
+	ranges[0].push_back({});
 	for (int64_t pc = 0; pc < (int64_t)prog.size(); pc++)
 	{
-		vector<InclusiveRange> newAccs;
-		newAccs.reserve(accs.size() + (accs.size() / 2));
-
-		for (const InclusiveRange& range : accs)
+		ranges[1].clear();
+		for (const InclusiveRange& range : ranges[0])
 		{
-			vector<InclusiveRange> split = SingleStep(prog, pc, range);
-			ranges::copy(split, back_inserter(newAccs));
+			SingleStep(prog, pc, range, &ranges[1]);
 		}
+		ranges::sort(ranges[1]);
 
-		vector<InclusiveRange> merged = MergeRanges(newAccs);
-		accs = move(merged);
+		ranges[0].clear();
+		MergeRanges(ranges[1], &ranges[0]);
 	}
 
 	int64_t answer = 0;
-	for (const InclusiveRange& r : accs)
+	for (const InclusiveRange& r : ranges[0])
 	{
 		if ((lookingFor >= r.Lower) && (lookingFor <= r.Upper))
 		{
