@@ -174,26 +174,41 @@ static Edge OppositeEdge(Edge leavingFrom)
 
 static vector<pair<Edge, int64_t>> ComputeMundaneRoomSteps(const Workshop& w, char roomId, Edge enterFrom)
 {
+	const size_t queueSize = 32;
+
 	uArrayMap2D room(*w.MundaneRooms.at(roomId));
 	room.Replace('.', 0);
 
 	Vec2Int startingPoint = EdgeEntry(room, enterFrom);
 
-	vector<pair<Vec2Int, int64_t>> queue;
-	queue.push_back({ startingPoint, 0 });
+	array<vector<Vec2Int>, 2> queues;
+	queues[0].reserve(queueSize);
+	queues[1].reserve(queueSize);
 
-	room(startingPoint) = 1; // Steps will be stored +1
-	for (size_t i = 0; i < queue.size(); i++)
+	queues[0].push_back(startingPoint);
+
+	room(startingPoint) = 1; // Steps will be stored +1 so that it gives us the number of steps to exit the tile
+	for (int32_t i = 0; i < numeric_limits<int32_t>::max(); i++)
 	{
-		pair<Vec2Int, int64_t> current = queue[i];
-		for (const Vec2Int& dir : Vec2Int::CardinalDirections())
+		const vector<Vec2Int>& currentQueue = queues[i & 1];
+		if (currentQueue.empty())
+			break;
+
+		vector<Vec2Int>& nextQueue = queues[1 - (i & 1)];
+		nextQueue.clear();
+
+		int32_t steps = i + 1;
+		for (const Vec2Int& current : currentQueue)
 		{
-			Vec2Int neighbour = current.first + dir;
-			if (room(neighbour) == 0)
+			for (const Vec2Int& dir : Vec2Int::CardinalDirections())
 			{
-				assert((current.second + 1) <= 127);
-				room(neighbour) = static_cast<char>(current.second + 1);
-				queue.push_back({ neighbour, current.second + 1 });
+				Vec2Int neighbour = current + dir;
+				if (room(neighbour) == 0)
+				{
+					assert((steps + 1) <= 127);
+					room(neighbour) = static_cast<char>(steps + 1);
+					nextQueue.push_back(neighbour);
+				}
 			}
 		}
 	}
@@ -207,7 +222,7 @@ static vector<pair<Edge, int64_t>> ComputeMundaneRoomSteps(const Workshop& w, ch
 		char distance = room(EdgeEntry(room, e));
 		if (distance != 0)
 		{
-			validExits.push_back({ e, distance + 1 }); // Distance needs to be the number of steps to exit the tile
+			validExits.push_back({ e, distance });
 		}
 	}
 	return validExits;
