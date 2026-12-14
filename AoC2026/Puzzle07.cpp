@@ -16,7 +16,7 @@ namespace Puzzle07_2026_Types
 	struct Equation
 	{
 		int32_t LHS;
-		vector<Term> Terms;
+		SmallVector<Term, 2> Terms;
 
 		auto operator<=>(const Equation&) const = default;
 	};
@@ -104,24 +104,24 @@ static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t
 	{
 		Equation eq;
 		eq.LHS = mid;
-		eq.Terms.push_back({ 0.5, a });
-		eq.Terms.push_back({ 0.5, b });
+		eq.Terms.PushBack({ 0.5, a });
+		eq.Terms.PushBack({ 0.5, b });
 		p->Equations.push_back(eq);
 	}
 
 	{
 		Equation eq;
 		eq.LHS = a;
-		eq.Terms.push_back({ 2.0, mid });
-		eq.Terms.push_back({ -1.0, b });
+		eq.Terms.PushBack({ 2.0, mid });
+		eq.Terms.PushBack({ -1.0, b });
 		p->Equations.push_back(eq);
 	}
 
 	{
 		Equation eq;
 		eq.LHS = b;
-		eq.Terms.push_back({ 2.0, mid });
-		eq.Terms.push_back({ -1.0, a });
+		eq.Terms.PushBack({ 2.0, mid });
+		eq.Terms.PushBack({ -1.0, a });
 		p->Equations.push_back(eq);
 	}
 }
@@ -131,15 +131,15 @@ static void FormEquationsFromFromRelationship(int32_t from, int32_t to, const Ve
 	{
 		Equation eq;
 		eq.LHS = to;
-		eq.Terms.push_back({ 1.0, from });
-		eq.Terms.push_back({ 1.0, -1, offset });
+		eq.Terms.PushBack({ 1.0, from });
+		eq.Terms.PushBack({ 1.0, -1, offset });
 		p->Equations.push_back(eq);
 	}
 	{
 		Equation eq;
 		eq.LHS = from;
-		eq.Terms.push_back({ 1.0, to });
-		eq.Terms.push_back({ 1.0, -1, -offset });
+		eq.Terms.PushBack({ 1.0, to });
+		eq.Terms.PushBack({ 1.0, -1, -offset });
 		p->Equations.push_back(eq);
 	}
 }
@@ -351,12 +351,23 @@ static Vec2Double Solve(GaussianSystem* sysPtr, const string& lookingFor)
 	return sys.Values.at(lookingFor);
 }
 
-static void Puzzle07_A(const string& filename)
+static void Puzzle07_B(const string& filename)
 {
 	(void)filename;
 	//ifstream input(filename);
 	//istringstream input(dummy);
 
+	const string& lookingFor = "X";
+
+	GaussianSystem sys;
+	ParseGaussianSystem(&sys);
+	Vec2Double answer = Solve(&sys, lookingFor);
+
+	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
+}
+
+void Puzzle07_A_2026()
+{
 	const string& lookingFor = "SHOVEL";
 
 	SystemOfEquations p;
@@ -385,32 +396,10 @@ static void Puzzle07_A(const string& filename)
 		}
 	}
 
-	Vec2Int answer = p.Values.At(lookingForId);
+	Vec2Int location = p.Values.At(lookingForId);
+	char answer[64];
+	sprintf(answer, "%d,%d", location.X, location.Y);
 
-	printf("[2026] Puzzle07_A: %d,%d\n", answer.X, answer.Y);
-}
-
-
-static void Puzzle07_B(const string& filename)
-{
-	(void)filename;
-	//ifstream input(filename);
-	//istringstream input(dummy);
-
-	const string& lookingFor = "X";
-
-	GaussianSystem sys;
-	ParseGaussianSystem(&sys);
-	Vec2Double answer = Solve(&sys, lookingFor);
-
-	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
-}
-
-void Puzzle07_A_2026()
-{
-	Puzzle07_A(R"(z:\AoCInput\2026\Puzzle07.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 7, 1, answer);
 }
 
