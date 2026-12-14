@@ -23,9 +23,8 @@ namespace Puzzle07_2026_Types
 
 	struct SystemOfEquations
 	{
-		NameDictionary VariableNames{ 2 * 1024 };
 		map<int32_t, set<Equation>> Equations;
-		vector<Vec2Int> Values;
+		HashMap<int32_t, Vec2Int> Values{ 512, -1 };
 	};
 
 	struct Vec2Double
@@ -68,6 +67,30 @@ static Point2 ReadVec()
 	return v;
 }
 
+static int32_t NameToId(const string& s)
+{
+	int32_t id = 0;
+	for (char letter : s)
+	{
+		assert((letter >= 'A') && (letter <= 'Z'));
+		id = (id * 26) + (letter - 'A');
+	}
+	return id;
+}
+
+static int32_t ReadId____NEW()
+{
+	int32_t id = 0;
+	while (isupper(PuzzleInput::PeekChar()))
+	{
+		int letter = PuzzleInput::GetChar();
+		assert((letter >= 'A') && (letter <= 'Z'));
+		id = (id * 26) + (letter - 'A');
+	}
+
+	return id;
+}
+
 static Vec2Int ReadVec____NEW()
 {
 	Vec2Int v;
@@ -76,53 +99,46 @@ static Vec2Int ReadVec____NEW()
 	return v;
 }
 
-static void FormEquationsFromBetweenRelationship(const string& mid, const string& a, const string& b, SystemOfEquations* p)
+static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t b, SystemOfEquations* p)
 {
-	int32_t idMid = p->VariableNames.IdFromName(mid.c_str());
-	int32_t idA = p->VariableNames.IdFromName(a.c_str());
-	int32_t idB = p->VariableNames.IdFromName(b.c_str());
-
 	{
 		Equation eq;
-		eq.LHS = idMid;
-		eq.Terms.push_back({ 0.5, idA });
-		eq.Terms.push_back({ 0.5, idB });
+		eq.LHS = mid;
+		eq.Terms.push_back({ 0.5, a });
+		eq.Terms.push_back({ 0.5, b });
 		p->Equations[eq.LHS].insert(eq);
 	}
 
 	{
 		Equation eq;
-		eq.LHS = idA;
-		eq.Terms.push_back({ 2.0, idMid });
-		eq.Terms.push_back({ -1.0, idB });
+		eq.LHS = a;
+		eq.Terms.push_back({ 2.0, mid });
+		eq.Terms.push_back({ -1.0, b });
 		p->Equations[eq.LHS].insert(eq);
 	}
 
 	{
 		Equation eq;
-		eq.LHS = idB;
-		eq.Terms.push_back({ 2.0, idMid });
-		eq.Terms.push_back({ -1.0, idA });
+		eq.LHS = b;
+		eq.Terms.push_back({ 2.0, mid });
+		eq.Terms.push_back({ -1.0, a });
 		p->Equations[eq.LHS].insert(eq);
 	}
 }
 
-static void FormEquationsFromFromRelationship(const string& from, const string& to, const Vec2Int& offset, SystemOfEquations* p)
+static void FormEquationsFromFromRelationship(int32_t from, int32_t to, const Vec2Int& offset, SystemOfEquations* p)
 {
-	int32_t idFrom = p->VariableNames.IdFromName(from.c_str());
-	int32_t idTo = p->VariableNames.IdFromName(to.c_str());
-
 	{
 		Equation eq;
-		eq.LHS = idTo;
-		eq.Terms.push_back({ 1.0, idFrom });
+		eq.LHS = to;
+		eq.Terms.push_back({ 1.0, from });
 		eq.Terms.push_back({ 1.0, -1, offset });
 		p->Equations[eq.LHS].insert(eq);
 	}
 	{
 		Equation eq;
-		eq.LHS = idFrom;
-		eq.Terms.push_back({ 1.0, idTo });
+		eq.LHS = from;
+		eq.Terms.push_back({ 1.0, to });
 		eq.Terms.push_back({ 1.0, -1, -offset });
 		p->Equations[eq.LHS].insert(eq);
 	}
@@ -130,12 +146,9 @@ static void FormEquationsFromFromRelationship(const string& from, const string& 
 
 void ParseSystemOfEquations(SystemOfEquations* p)
 {
-	const size_t maxVariables = 1024;
-	p->Values.resize(maxVariables, Vec2Int{ -1, -1 });
-
 	while (PuzzleInput::NextLine())
 	{
-		string id = ReadId();
+		int32_t id = ReadId____NEW();
 
 		Parse::DiscardExpected(" is ");
 		switch (PuzzleInput::PeekChar())
@@ -145,7 +158,8 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 				Parse::DiscardExpected("at ");
 				Vec2Int coord = ReadVec____NEW();
 
-				p->Values[p->VariableNames.IdFromName(id.c_str())] = coord;
+				//p->Values[p->VariableNames.IdFromName(id.c_str())] = coord;
+				p->Values.Insert(id, coord);
 			}
 			break;
 
@@ -153,9 +167,9 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 			{
 				Parse::DiscardExpected("between ");
 
-				string idB = ReadId();
+				int32_t idB = ReadId____NEW();
 				Parse::DiscardExpected(" and ");
-				string idC = ReadId();
+				int32_t idC = ReadId____NEW();
 
 				FormEquationsFromBetweenRelationship(id, idB, idC, p);
 			}
@@ -165,7 +179,7 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 			{
 				Vec2Int offset = ReadVec____NEW();
 				Parse::DiscardExpected(" from ");
-				string otherId = ReadId();
+				int32_t otherId = ReadId____NEW();
 
 				FormEquationsFromFromRelationship(otherId, id, offset, p);
 			}
@@ -176,12 +190,12 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 
 static bool HasValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName == -1 || (p.Values[t.VariableName].X != -1));
+	return (t.VariableName == -1 || p.Values.Contains(t.VariableName));
 }
 
 static Vec2Int GetValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName == -1 ? t.Value : p.Values[t.VariableName]);
+	return (t.VariableName == -1 ? t.Value : p.Values.At(t.VariableName));
 }
 
 void ParseGaussianSystem(GaussianSystem* sys)
@@ -346,8 +360,8 @@ static void Puzzle07_A(const string& filename)
 	SystemOfEquations p;
 	ParseSystemOfEquations(&p);
 
-	int32_t lookingForId = p.VariableNames.IdFromName(lookingFor.c_str());
-	while (p.Values[lookingForId].X == -1)
+	int32_t lookingForId = NameToId(lookingFor);
+	while (p.Values.Contains(lookingForId) == false)
 	{
 		for (const auto& lhs : p.Equations)
 		{
@@ -366,13 +380,13 @@ static void Puzzle07_A(const string& filename)
 					}
 
 					Vec2Int value = Vec2Int{ static_cast<int32_t>(round(sumX)), static_cast<int32_t>(round(sumY)) };
-					p.Values[eq.LHS] = value;
+					p.Values.Set(eq.LHS, value);
 				}
 			}
 		}
 	}
 
-	Vec2Int answer = p.Values.at(lookingForId);
+	Vec2Int answer = p.Values.At(lookingForId);
 
 	printf("[2026] Puzzle07_A: %d,%d\n", answer.X, answer.Y);
 }
