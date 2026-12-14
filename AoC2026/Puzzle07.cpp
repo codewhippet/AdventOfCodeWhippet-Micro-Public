@@ -23,7 +23,7 @@ namespace Puzzle07_2026_Types
 
 	struct SystemOfEquations
 	{
-		map<int32_t, set<Equation>> Equations;
+		vector<Equation> Equations;
 		HashMap<int32_t, Vec2Int> Values{ 512, -1 };
 	};
 
@@ -106,7 +106,7 @@ static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t
 		eq.LHS = mid;
 		eq.Terms.push_back({ 0.5, a });
 		eq.Terms.push_back({ 0.5, b });
-		p->Equations[eq.LHS].insert(eq);
+		p->Equations.push_back(eq);
 	}
 
 	{
@@ -114,7 +114,7 @@ static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t
 		eq.LHS = a;
 		eq.Terms.push_back({ 2.0, mid });
 		eq.Terms.push_back({ -1.0, b });
-		p->Equations[eq.LHS].insert(eq);
+		p->Equations.push_back(eq);
 	}
 
 	{
@@ -122,7 +122,7 @@ static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t
 		eq.LHS = b;
 		eq.Terms.push_back({ 2.0, mid });
 		eq.Terms.push_back({ -1.0, a });
-		p->Equations[eq.LHS].insert(eq);
+		p->Equations.push_back(eq);
 	}
 }
 
@@ -133,19 +133,22 @@ static void FormEquationsFromFromRelationship(int32_t from, int32_t to, const Ve
 		eq.LHS = to;
 		eq.Terms.push_back({ 1.0, from });
 		eq.Terms.push_back({ 1.0, -1, offset });
-		p->Equations[eq.LHS].insert(eq);
+		p->Equations.push_back(eq);
 	}
 	{
 		Equation eq;
 		eq.LHS = from;
 		eq.Terms.push_back({ 1.0, to });
 		eq.Terms.push_back({ 1.0, -1, -offset });
-		p->Equations[eq.LHS].insert(eq);
+		p->Equations.push_back(eq);
 	}
 }
 
 void ParseSystemOfEquations(SystemOfEquations* p)
 {
+	const size_t maxEquations = 1024;
+	p->Equations.reserve(maxEquations);
+
 	while (PuzzleInput::NextLine())
 	{
 		int32_t id = ReadId____NEW();
@@ -158,7 +161,6 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 				Parse::DiscardExpected("at ");
 				Vec2Int coord = ReadVec____NEW();
 
-				//p->Values[p->VariableNames.IdFromName(id.c_str())] = coord;
 				p->Values.Insert(id, coord);
 			}
 			break;
@@ -363,25 +365,22 @@ static void Puzzle07_A(const string& filename)
 	int32_t lookingForId = NameToId(lookingFor);
 	while (p.Values.Contains(lookingForId) == false)
 	{
-		for (const auto& lhs : p.Equations)
+		for (const auto& eq : p.Equations)
 		{
-			for (const Equation& eq : lhs.second)
+			if (ranges::all_of(eq.Terms, [&](const Term& t) { return HasValue(t, p); }))
 			{
-				if (ranges::all_of(eq.Terms, [&](const Term& t) { return HasValue(t, p); }))
+				double sumX = 0;
+				double sumY = 0;
+
+				for (const Term& t : eq.Terms)
 				{
-					double sumX = 0;
-					double sumY = 0;
-
-					for (const Term& t : eq.Terms)
-					{
-						Vec2Int v = GetValue(t, p);
-						sumX += t.Weight * v.X;
-						sumY += t.Weight * v.Y;
-					}
-
-					Vec2Int value = Vec2Int{ static_cast<int32_t>(round(sumX)), static_cast<int32_t>(round(sumY)) };
-					p.Values.Set(eq.LHS, value);
+					Vec2Int v = GetValue(t, p);
+					sumX += t.Weight * v.X;
+					sumY += t.Weight * v.Y;
 				}
+
+				Vec2Int value = Vec2Int{ static_cast<int32_t>(round(sumX)), static_cast<int32_t>(round(sumY)) };
+				p.Values.Set(eq.LHS, value);
 			}
 		}
 	}
