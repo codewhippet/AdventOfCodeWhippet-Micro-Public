@@ -6,9 +6,9 @@ namespace Puzzle07_2026_Types
 {
 	struct Term
 	{
-		double Weight;
+		float Weight;
 		int32_t VariableName;
-		Point2 Value;
+		Vec2Int Value;
 
 		auto operator<=>(const Term&) const = default;
 	};
@@ -25,7 +25,7 @@ namespace Puzzle07_2026_Types
 	{
 		NameDictionary VariableNames{ 2 * 1024 };
 		map<int32_t, set<Equation>> Equations;
-		map<int32_t, Point2> Values;
+		vector<Vec2Int> Values;
 	};
 
 	struct Vec2Double
@@ -68,6 +68,14 @@ static Point2 ReadVec()
 	return v;
 }
 
+static Vec2Int ReadVec____NEW()
+{
+	Vec2Int v;
+	v.X = Parse::GetInt32();
+	v.Y = Parse::GetInt32();
+	return v;
+}
+
 static void FormEquationsFromBetweenRelationship(const string& mid, const string& a, const string& b, SystemOfEquations* p)
 {
 	int32_t idMid = p->VariableNames.IdFromName(mid.c_str());
@@ -99,7 +107,7 @@ static void FormEquationsFromBetweenRelationship(const string& mid, const string
 	}
 }
 
-static void FormEquationsFromFromRelationship(const string& from, const string& to, const Point2& offset, SystemOfEquations* p)
+static void FormEquationsFromFromRelationship(const string& from, const string& to, const Vec2Int& offset, SystemOfEquations* p)
 {
 	int32_t idFrom = p->VariableNames.IdFromName(from.c_str());
 	int32_t idTo = p->VariableNames.IdFromName(to.c_str());
@@ -115,13 +123,16 @@ static void FormEquationsFromFromRelationship(const string& from, const string& 
 		Equation eq;
 		eq.LHS = idFrom;
 		eq.Terms.push_back({ 1.0, idTo });
-		eq.Terms.push_back({ 1.0, -1, offset });
+		eq.Terms.push_back({ 1.0, -1, -offset });
 		p->Equations[eq.LHS].insert(eq);
 	}
 }
 
 void ParseSystemOfEquations(SystemOfEquations* p)
 {
+	const size_t maxVariables = 1024;
+	p->Values.resize(maxVariables, Vec2Int{ -1, -1 });
+
 	while (PuzzleInput::NextLine())
 	{
 		string id = ReadId();
@@ -132,7 +143,7 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 		case 'a':
 			{
 				Parse::DiscardExpected("at ");
-				Point2 coord = ReadVec();
+				Vec2Int coord = ReadVec____NEW();
 
 				p->Values[p->VariableNames.IdFromName(id.c_str())] = coord;
 			}
@@ -152,7 +163,7 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 
 		default:
 			{
-				Point2 offset = ReadVec();
+				Vec2Int offset = ReadVec____NEW();
 				Parse::DiscardExpected(" from ");
 				string otherId = ReadId();
 
@@ -165,12 +176,12 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 
 static bool HasValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName == -1 || p.Values.contains(t.VariableName));
+	return (t.VariableName == -1 || (p.Values[t.VariableName].X != -1));
 }
 
-static Point2 GetValue(const Term& t, const SystemOfEquations& p)
+static Vec2Int GetValue(const Term& t, const SystemOfEquations& p)
 {
-	return (t.VariableName == -1 ? t.Value : p.Values.at(t.VariableName));
+	return (t.VariableName == -1 ? t.Value : p.Values[t.VariableName]);
 }
 
 void ParseGaussianSystem(GaussianSystem* sys)
@@ -327,7 +338,7 @@ static Vec2Double Solve(GaussianSystem* sysPtr, const string& lookingFor)
 static void Puzzle07_A(const string& filename)
 {
 	(void)filename;
-	ifstream input(filename);
+	//ifstream input(filename);
 	//istringstream input(dummy);
 
 	const string& lookingFor = "SHOVEL";
@@ -336,7 +347,7 @@ static void Puzzle07_A(const string& filename)
 	ParseSystemOfEquations(&p);
 
 	int32_t lookingForId = p.VariableNames.IdFromName(lookingFor.c_str());
-	while (p.Values.contains(lookingForId) == false)
+	while (p.Values[lookingForId].X == -1)
 	{
 		for (const auto& lhs : p.Equations)
 		{
@@ -349,21 +360,21 @@ static void Puzzle07_A(const string& filename)
 
 					for (const Term& t : eq.Terms)
 					{
-						Point2 v = GetValue(t, p);
+						Vec2Int v = GetValue(t, p);
 						sumX += t.Weight * v.X;
 						sumY += t.Weight * v.Y;
 					}
 
-					Point2 value = Point2{ static_cast<int64_t>(round(sumX)), static_cast<int64_t>(round(sumY)) };
-					p.Values.insert({ eq.LHS, value });
+					Vec2Int value = Vec2Int{ static_cast<int32_t>(round(sumX)), static_cast<int32_t>(round(sumY)) };
+					p.Values[eq.LHS] = value;
 				}
 			}
 		}
 	}
 
-	Point2 answer = p.Values.at(lookingForId);
+	Vec2Int answer = p.Values.at(lookingForId);
 
-	printf("[2026] Puzzle07_A: %lld,%lld\n", answer.X, answer.Y);
+	printf("[2026] Puzzle07_A: %d,%d\n", answer.X, answer.Y);
 }
 
 
