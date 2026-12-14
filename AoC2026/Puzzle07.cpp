@@ -29,8 +29,8 @@ namespace Puzzle07_2026_Types
 
 	struct Vec2Float
 	{
-		float X = 0.0;
-		float Y = 0.0;
+		float X = 0.0f;
+		float Y = 0.0f;
 	};
 
 	struct Row
@@ -103,24 +103,24 @@ static void FormEquationsFromBetweenRelationship(int32_t mid, int32_t a, int32_t
 	{
 		Equation eq;
 		eq.LHS = mid;
-		eq.Terms.PushBack({ 0.5, a });
-		eq.Terms.PushBack({ 0.5, b });
+		eq.Terms.PushBack({ 0.5f, a });
+		eq.Terms.PushBack({ 0.5f, b });
 		p->Equations.push_back(eq);
 	}
 
 	{
 		Equation eq;
 		eq.LHS = a;
-		eq.Terms.PushBack({ 2.0, mid });
-		eq.Terms.PushBack({ -1.0, b });
+		eq.Terms.PushBack({ 2.0f, mid });
+		eq.Terms.PushBack({ -1.0f, b });
 		p->Equations.push_back(eq);
 	}
 
 	{
 		Equation eq;
 		eq.LHS = b;
-		eq.Terms.PushBack({ 2.0, mid });
-		eq.Terms.PushBack({ -1.0, a });
+		eq.Terms.PushBack({ 2.0f, mid });
+		eq.Terms.PushBack({ -1.0f, a });
 		p->Equations.push_back(eq);
 	}
 }
@@ -130,15 +130,15 @@ static void FormEquationsFromFromRelationship(int32_t from, int32_t to, const Ve
 	{
 		Equation eq;
 		eq.LHS = to;
-		eq.Terms.PushBack({ 1.0, from });
-		eq.Terms.PushBack({ 1.0, -1, offset });
+		eq.Terms.PushBack({ 1.0f, from });
+		eq.Terms.PushBack({ 1.0f, -1, offset });
 		p->Equations.push_back(eq);
 	}
 	{
 		Equation eq;
 		eq.LHS = from;
-		eq.Terms.PushBack({ 1.0, to });
-		eq.Terms.PushBack({ 1.0, -1, -offset });
+		eq.Terms.PushBack({ 1.0f, to });
+		eq.Terms.PushBack({ 1.0f, -1, -offset });
 		p->Equations.push_back(eq);
 	}
 }
@@ -210,7 +210,7 @@ void ParseGaussianSystem(GaussianSystem* sys)
 		string id = ReadId();
 
 		Row row;
-		row.Coefficients[id] = 1.0;
+		row.Coefficients[id] = 1.0f;
 
 		Parse::DiscardExpected(" is ");
 		switch (PuzzleInput::PeekChar())
@@ -233,8 +233,8 @@ void ParseGaussianSystem(GaussianSystem* sys)
 				Parse::DiscardExpected(" and ");
 				string idC = ReadId();
 				
-				row.Coefficients[idB] = -0.5;
-				row.Coefficients[idC] = -0.5;
+				row.Coefficients[idB] = -0.5f;
+				row.Coefficients[idC] = -0.5f;
 			}
 			break;
 
@@ -244,7 +244,7 @@ void ParseGaussianSystem(GaussianSystem* sys)
 				Parse::DiscardExpected(" from ");
 				string otherId = ReadId();
 
-				row.Coefficients[otherId] = -1.0;
+				row.Coefficients[otherId] = -1.0f;
 				row.Value.X = static_cast<float>(offset.X);
 				row.Value.Y = static_cast<float>(offset.Y);
 			}
@@ -267,7 +267,7 @@ static void Normalise(const string& coefficient, Row* row)
 			p.second *= scale;
 		});
 
-	row->Coefficients.at(coefficient) = 1.0;
+	row->Coefficients.at(coefficient) = 1.0f;
 	row->Value.X *= scale;
 	row->Value.Y *= scale;
 }
@@ -288,7 +288,7 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	erase_if(nonPivotRow->Coefficients,
 		[](const auto& p)
 		{
-			return abs(p.second) < 0.0001;
+			return abs(p.second) < 0.0001f;
 		});
 
 	nonPivotRow->Value.X -= scale * pivotRow.Value.X;
@@ -326,8 +326,8 @@ static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
 		{
 			pair<string, float> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
 			Vec2Float v = sys.Rows[rowIndex].Value;
-			assert(isnan(1.0 / coefficientValue.second) == false);
-			assert(isinf(1.0 / coefficientValue.second) == false);
+			assert(isnan(1.0f / coefficientValue.second) == false);
+			assert(isinf(1.0f / coefficientValue.second) == false);
 			v.X *= 1.0f / coefficientValue.second;
 			v.Y *= 1.0f / coefficientValue.second;
 			assert(isnan(v.X) == false);
