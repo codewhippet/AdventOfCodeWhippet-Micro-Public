@@ -27,7 +27,7 @@ namespace Puzzle10_2026_Types
 
 	struct CompressedSearchNode
 	{
-		int32_t Priority;
+		int16_t Priority;
 		CompressedState State;
 		auto operator<=>(const CompressedSearchNode&) const = default;
 	};
@@ -42,6 +42,25 @@ namespace Puzzle10_2026_Types
 }
 
 using namespace Puzzle10_2026_Types;
+
+template <>
+struct std::hash<CompressedState>
+{
+	size_t operator()(const CompressedState& s) const noexcept
+	{
+		uint32_t hash = 0x811c9dc5;
+
+		for (size_t i = 0; i < s.Positions.size(); i++)
+		{
+			hash ^= s.Positions[i].X;
+			hash *= 0x01000193;
+			hash ^= s.Positions[i].Y;
+			hash *= 0x01000193;
+		}
+
+		return hash;
+	}
+};
 
 static Region ParseRegion(istringstream& input)
 {
@@ -207,12 +226,12 @@ static void BuildHeuristicData(const MultiRegion& region, vector<int16_t>* buffe
 	}
 }
 
-static int32_t Heuristic(const UncompressedState& from, const MultiRegion& region, const ArrayWrapper2D<int16_t>& distances)
+static int16_t Heuristic(const UncompressedState& from, const MultiRegion& region, const ArrayWrapper2D<int16_t>& distances)
 {
-	MaxValue<int32_t> distanceMax;
+	MaxValue<int16_t> distanceMax;
 	for (size_t i = 0; i < region.NumRobots; i++)
 	{
-		int32_t dist = distances(from.Positions[i]);
+		int16_t dist = distances(from.Positions[i]);
 		assert(dist >= 0);
 		distanceMax.Update(dist);
 	}
@@ -251,8 +270,8 @@ static int32_t ShortestPath(const MultiRegion& region)
 			return s;
 		};
 
-	map<CompressedState, int32_t> gScore;
-	gScore[compressedStart] = 0;
+	HashMap<CompressedState, int16_t> gScore(256 * 1024, {}); // No robots start off at 0,0
+	gScore.Set(compressedStart, 0);
 
 	const size_t maxNeighbours = 4;
 	vector<UncompressedState> neighbours;
@@ -266,9 +285,9 @@ static int32_t ShortestPath(const MultiRegion& region)
 		if (uncompressedState == region.EndingPositions)
 		{
 			printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
-			printf("\tgScore size [%zu]\n", gScore.size());
+			printf("\tgScore size [%u]\n", gScore.Size());
 
-			int32_t score = gScore.at(current.State);
+			int32_t score = gScore.At(current.State);
 			return score;
 		}
 
@@ -280,14 +299,13 @@ static int32_t ShortestPath(const MultiRegion& region)
 			CompressedState compressedNeighbour;
 			CompressState(neighbour, &compressedNeighbour);
 
-			int32_t tentativeGScore = gScore.at(current.State) + 1;
+			int16_t tentativeGScore = gScore.At(current.State) + 1;
 
-			auto existingGScoreIt = gScore.find(compressedNeighbour);
-			int32_t existingGScore = existingGScoreIt == gScore.end() ? numeric_limits<int32_t>::max() : existingGScoreIt->second;
+			int16_t existingGScore = gScore.FindOrDefault(compressedNeighbour, numeric_limits<int16_t>::max());
 			if (existingGScore > tentativeGScore)
 			{
-				gScore[compressedNeighbour] = tentativeGScore;
-				int32_t priority = tentativeGScore + Heuristic(neighbour, region, heuristicDistances);
+				gScore.Set(compressedNeighbour, tentativeGScore);
+				int16_t priority = tentativeGScore + Heuristic(neighbour, region, heuristicDistances);
 				enqueue({ -priority, compressedNeighbour });
 			}
 		}
@@ -295,8 +313,6 @@ static int32_t ShortestPath(const MultiRegion& region)
 
 	return -1;
 }
-
-
 
 static void Puzzle10_A(const string& filename)
 {
