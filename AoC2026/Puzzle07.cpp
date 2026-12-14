@@ -35,36 +35,18 @@ namespace Puzzle07_2026_Types
 
 	struct Row
 	{
-		map<string, float> Coefficients;
+		map<int32_t, float> Coefficients;
 		Vec2Float Value;
 	};
 
 	struct GaussianSystem
 	{
 		vector<Row> Rows;
-		map<string, Vec2Float> Values;
+		map<int32_t, Vec2Float> Values;
 	};
 }
 
 using namespace Puzzle07_2026_Types;
-
-static string ReadId()
-{
-	string id;
-	while (isupper(PuzzleInput::PeekChar()))
-	{
-		id += static_cast<char>(PuzzleInput::GetChar());
-	}
-	return id;
-}
-
-static Point2 ReadVec()
-{
-	Point2 v;
-	v.X = Parse::GetInt32();
-	v.Y = Parse::GetInt32();
-	return v;
-}
 
 static int32_t NameToId(const string& s)
 {
@@ -77,7 +59,7 @@ static int32_t NameToId(const string& s)
 	return id;
 }
 
-static int32_t ReadId____NEW()
+static int32_t ReadId()
 {
 	int32_t id = 0;
 	while (isupper(PuzzleInput::PeekChar()))
@@ -90,7 +72,7 @@ static int32_t ReadId____NEW()
 	return id;
 }
 
-static Vec2Int ReadVec____NEW()
+static Vec2Int ReadVec()
 {
 	Vec2Int v;
 	v.X = Parse::GetInt32();
@@ -150,7 +132,7 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 
 	while (PuzzleInput::NextLine())
 	{
-		int32_t id = ReadId____NEW();
+		int32_t id = ReadId();
 
 		Parse::DiscardExpected(" is ");
 		switch (PuzzleInput::PeekChar())
@@ -158,7 +140,7 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 		case 'a':
 			{
 				Parse::DiscardExpected("at ");
-				Vec2Int coord = ReadVec____NEW();
+				Vec2Int coord = ReadVec();
 
 				p->Values.Insert(id, coord);
 			}
@@ -168,9 +150,9 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 			{
 				Parse::DiscardExpected("between ");
 
-				int32_t idB = ReadId____NEW();
+				int32_t idB = ReadId();
 				Parse::DiscardExpected(" and ");
-				int32_t idC = ReadId____NEW();
+				int32_t idC = ReadId();
 
 				FormEquationsFromBetweenRelationship(id, idB, idC, p);
 			}
@@ -178,9 +160,9 @@ void ParseSystemOfEquations(SystemOfEquations* p)
 
 		default:
 			{
-				Vec2Int offset = ReadVec____NEW();
+				Vec2Int offset = ReadVec();
 				Parse::DiscardExpected(" from ");
-				int32_t otherId = ReadId____NEW();
+				int32_t otherId = ReadId();
 
 				FormEquationsFromFromRelationship(otherId, id, offset, p);
 			}
@@ -207,7 +189,7 @@ void ParseGaussianSystem(GaussianSystem* sys)
 
 	while (PuzzleInput::NextLine())
 	{
-		string id = ReadId();
+		int32_t id = ReadId();
 
 		Row row;
 		row.Coefficients[id] = 1.0f;
@@ -218,7 +200,7 @@ void ParseGaussianSystem(GaussianSystem* sys)
 		case 'a':
 			{
 				Parse::DiscardExpected("at ");
-				Point2 coord = ReadVec();
+				Vec2Int coord = ReadVec();
 
 				row.Value.X = static_cast<float>(coord.X);
 				row.Value.Y = static_cast<float>(coord.Y);
@@ -229,9 +211,9 @@ void ParseGaussianSystem(GaussianSystem* sys)
 			{
 				Parse::DiscardExpected("between ");
 
-				string idB = ReadId();
+				int32_t idB = ReadId();
 				Parse::DiscardExpected(" and ");
-				string idC = ReadId();
+				int32_t idC = ReadId();
 				
 				row.Coefficients[idB] = -0.5f;
 				row.Coefficients[idC] = -0.5f;
@@ -240,9 +222,9 @@ void ParseGaussianSystem(GaussianSystem* sys)
 
 		default:
 			{
-				Point2 offset = ReadVec();
+				Vec2Int offset = ReadVec();
 				Parse::DiscardExpected(" from ");
-				string otherId = ReadId();
+				int32_t otherId = ReadId();
 
 				row.Coefficients[otherId] = -1.0f;
 				row.Value.X = static_cast<float>(offset.X);
@@ -255,7 +237,7 @@ void ParseGaussianSystem(GaussianSystem* sys)
 	}
 }
 
-static void Normalise(const string& coefficient, Row* row)
+static void Normalise(int32_t coefficient, Row* row)
 {
 	float scale = 1.0f / row->Coefficients.at(coefficient);
 	assert(isnan(scale) == false);
@@ -272,7 +254,7 @@ static void Normalise(const string& coefficient, Row* row)
 	row->Value.Y *= scale;
 }
 
-static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPivotRow)
+static void Subtract(const Row& pivotRow, int32_t coefficient, Row* nonPivotRow)
 {
 	auto matchingCoefficientIt = nonPivotRow->Coefficients.find(coefficient);
 	if (matchingCoefficientIt == nonPivotRow->Coefficients.end())
@@ -295,7 +277,7 @@ static void Subtract(const Row& pivotRow, const string& coefficient, Row* nonPiv
 	nonPivotRow->Value.Y -= scale * pivotRow.Value.Y;
 }
 
-static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
+static Vec2Float Solve(GaussianSystem* sysPtr, int32_t lookingFor)
 {
 	GaussianSystem& sys = *sysPtr;
 
@@ -307,7 +289,7 @@ static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
 			continue;
 
 		// Use the first non-zero coefficient
-		const string& coefficient = pivotRow.Coefficients.begin()->first;
+		int32_t coefficient = pivotRow.Coefficients.begin()->first;
 		Normalise(coefficient, &pivotRow);
 
 		for (size_t rowIndex = 0; rowIndex < sys.Rows.size(); rowIndex++)
@@ -324,7 +306,7 @@ static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
 	{
 		if (sys.Rows[rowIndex].Coefficients.size() == 1)
 		{
-			pair<string, float> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
+			pair<int32_t, float> coefficientValue = *sys.Rows[rowIndex].Coefficients.begin();
 			Vec2Float v = sys.Rows[rowIndex].Value;
 			assert(isnan(1.0f / coefficientValue.second) == false);
 			assert(isinf(1.0f / coefficientValue.second) == false);
@@ -339,21 +321,6 @@ static Vec2Float Solve(GaussianSystem* sysPtr, const string& lookingFor)
 	// Shouldn't need to do any further substitution for the puzzle inputs
 	assert(sys.Values.contains(lookingFor));
 	return sys.Values.at(lookingFor);
-}
-
-static void Puzzle07_B(const string& filename)
-{
-	(void)filename;
-	//ifstream input(filename);
-	//istringstream input(dummy);
-
-	const string& lookingFor = "X";
-
-	GaussianSystem sys;
-	ParseGaussianSystem(&sys);
-	Vec2Float answer = Solve(&sys, lookingFor);
-
-	printf("[2026] Puzzle07_B: %lld,%lld\n", (int64_t)answer.X, (int64_t)answer.Y);
 }
 
 void Puzzle07_A_2026()
@@ -395,8 +362,16 @@ void Puzzle07_A_2026()
 
 void Puzzle07_B_2026()
 {
-	Puzzle07_B(R"(z:\AoCInput\2026\Puzzle07.txt)");
+	const string& lookingFor = "X";
 
-	int32_t answer = 0;
+	GaussianSystem sys;
+	ParseGaussianSystem(&sys);
+
+	int32_t lookingForId = NameToId(lookingFor);
+	Vec2Float location = Solve(&sys, lookingForId);
+
+	char answer[64];
+	sprintf(answer, "%d,%d", static_cast<int32_t>(location.X), static_cast<int32_t>(location.Y));
+
 	PuzzleOutput::Submit(2026, 7, 2, answer);
 }
