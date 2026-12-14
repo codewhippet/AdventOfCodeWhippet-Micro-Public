@@ -2,9 +2,6 @@
 
 using namespace std;
 
-static string dummy =
-R"()";
-
 namespace Puzzle12_2026_Types
 {
 	enum class Edge : int32_t
@@ -17,68 +14,72 @@ namespace Puzzle12_2026_Types
 
 	struct Workshop
 	{
-		map<char, shared_ptr<ArrayMap2D>> RecursiveRooms;
-		map<char, shared_ptr<ArrayMap2D>> MundaneRooms;
+		map<char, shared_ptr<uArrayMap2D>> RecursiveRooms;
+		map<char, shared_ptr<uArrayMap2D>> MundaneRooms;
 	};
 }
 
 using namespace Puzzle12_2026_Types;
 
-static shared_ptr<ArrayMap2D> NewArrayMap(std::istream& input, char emptyChar = '.')
+static shared_ptr<uArrayMap2D> NewArrayMap(char* data, int32_t width, int32_t height, char emptyChar)
 {
-	std::vector<std::string> lines = ReadAllLines(input);
-	shared_ptr<ArrayMap2D> ret(new ArrayMap2D(Point2{ 0, 0 }, (int64_t)lines[0].size(), (int64_t)lines.size(), emptyChar));
-
-	for (int64_t y = 0; y < (int64_t)lines.size(); y++)
-	{
-		for (int64_t x = 0; x < (int64_t)lines[y].size(); x++)
-		{
-			(*ret)({ x, y }) = lines[y][x];
-		}
-	}
-
+	shared_ptr<uArrayMap2D> ret(new uArrayMap2D(CreateArrayMap2DAllocator_Heap(), Vec2Int{ 0, 0 }, width, height, data, emptyChar));
 	return ret;
 }
 
-static Workshop ParseWorkshop(const vector<string>& lines)
+static char* ReadRoomData(int32_t* width, int32_t* height)
+{
+	const size_t expectedMaxMazeSize = 19;
+
+	int32_t dataWidth = 0;
+	int32_t dataHeight = 0;
+
+	char* roomData = static_cast<char*>(malloc(expectedMaxMazeSize * expectedMaxMazeSize));
+	char* write = roomData;
+	while (PuzzleInput::PeekChar() != '\n' && PuzzleInput::PeekChar() != EOF)
+	{
+		int32_t rowWidth = 0;
+		for (char c : Parse::ReadUntilSeen('\n'))
+		{
+			*write++ = c;
+			rowWidth++;
+		}
+		dataWidth = rowWidth;
+		dataHeight++;
+	}
+	assert((write - roomData) <= (expectedMaxMazeSize * expectedMaxMazeSize));
+	assert(dataWidth <= expectedMaxMazeSize);
+	assert(dataHeight <= expectedMaxMazeSize);
+
+	*width = dataWidth;
+	*height = dataHeight;
+	return roomData;
+}
+
+static Workshop ParseWorkshop()
 {
 	Workshop ret;
 
-	size_t lineIndex = 0;
-	while (true)
+	while (PuzzleInput::NextLine())
 	{
-		if (lineIndex >= lines.size())
-			break;
+		Parse::DiscardExpected("Room \"");
+		char roomId = static_cast<char>(PuzzleInput::GetChar());
+		Parse::DiscardExpected("\":\n\n");
 
-		assert(lines[lineIndex].starts_with("Room"));
+		int32_t recursiveWidth = 0;
+		int32_t recursiveHeight = 0;
+		char *recursiveData = ReadRoomData(&recursiveWidth, &recursiveHeight);
+		shared_ptr<uArrayMap2D> recursiveRoom = NewArrayMap(recursiveData, recursiveWidth, recursiveHeight, '#');
+		assert(recursiveWidth == recursiveHeight);
 
-		char roomId = lines[lineIndex][6];
-		lineIndex += 2;
+		PuzzleInput::NextLine();
 
-		string recursiveSource;
-		while (lines[lineIndex].size() > 0)
-		{
-			recursiveSource += lines[lineIndex++];
-			recursiveSource += '\n';
-		}
-
-		lineIndex++;
-		assert(lines[lineIndex].starts_with("#"));
-
-		string mundaneSource;
-		while (lines[lineIndex].size() > 0)
-		{
-			mundaneSource += lines[lineIndex++];
-			mundaneSource += '\n';
-		}
-
-		lineIndex += 2;
-
-		istringstream recursiveInput(recursiveSource);
-		shared_ptr<ArrayMap2D> recursiveRoom = NewArrayMap(recursiveInput, '#');
-
-		istringstream mundaneInput(mundaneSource);
-		shared_ptr<ArrayMap2D> mundaneRoom = NewArrayMap(mundaneInput, '#');
+		int32_t mundaneWidth = 0;
+		int32_t mundaneHeight = 0;
+		char *mundaneData = ReadRoomData(&mundaneWidth, &mundaneHeight);
+		shared_ptr<uArrayMap2D> mundaneRoom = NewArrayMap(mundaneData, mundaneWidth, mundaneHeight, '#');
+		assert(mundaneWidth == recursiveWidth);
+		assert(mundaneHeight == recursiveHeight);
 
 		ret.RecursiveRooms.insert({ roomId, recursiveRoom });
 		ret.MundaneRooms.insert({ roomId, mundaneRoom });
@@ -87,9 +88,9 @@ static Workshop ParseWorkshop(const vector<string>& lines)
 	return ret;
 }
 
-static Point2 EdgeEntry(const ArrayMap2D& room, Edge enterFrom)
+static Vec2Int EdgeEntry(const uArrayMap2D& room, Edge enterFrom)
 {
-	Point2 start;
+	Vec2Int start;
 	switch (enterFrom)
 	{
 	case Edge::North:
@@ -108,9 +109,9 @@ static Point2 EdgeEntry(const ArrayMap2D& room, Edge enterFrom)
 	return start;
 }
 
-static Point2 EdgeExit(const ArrayMap2D& room, Edge enterFrom)
+static Vec2Int EdgeExit(const uArrayMap2D& room, Edge enterFrom)
 {
-	Point2 start;
+	Vec2Int start;
 	switch (enterFrom)
 	{
 	case Edge::North:
@@ -129,22 +130,22 @@ static Point2 EdgeExit(const ArrayMap2D& room, Edge enterFrom)
 	return start;
 }
 
-static Point2 DirectionOfExit(Edge leavingFrom)
+static Vec2Int DirectionOfExit(Edge leavingFrom)
 {
-	Point2 direction;
+	Vec2Int direction;
 	switch (leavingFrom)
 	{
 	case Edge::North:
-		direction = Point2::North();
+		direction = Vec2Int::North();
 		break;
 	case Edge::East:
-		direction = Point2::East();
+		direction = Vec2Int::East();
 		break;
 	case Edge::South:
-		direction = Point2::South();
+		direction = Vec2Int::South();
 		break;
 	case Edge::West:
-		direction = Point2::West();
+		direction = Vec2Int::West();
 		break;
 	}
 	return direction;
@@ -173,21 +174,21 @@ static Edge OppositeEdge(Edge leavingFrom)
 
 static vector<pair<Edge, int64_t>> ComputeMundaneRoomSteps(const Workshop& w, char roomId, Edge enterFrom)
 {
-	ArrayMap2D room(*w.MundaneRooms.at(roomId));
+	uArrayMap2D room(*w.MundaneRooms.at(roomId));
 	room.Replace('.', 0);
 
-	Point2 startingPoint = EdgeEntry(room, enterFrom);
+	Vec2Int startingPoint = EdgeEntry(room, enterFrom);
 
-	vector<pair<Point2, int64_t>> queue;
+	vector<pair<Vec2Int, int64_t>> queue;
 	queue.push_back({ startingPoint, 0 });
 
 	room(startingPoint) = 1; // Steps will be stored +1
 	for (size_t i = 0; i < queue.size(); i++)
 	{
-		pair<Point2, int64_t> current = queue[i];
-		for (const Point2& dir : Point2::CardinalDirections())
+		pair<Vec2Int, int64_t> current = queue[i];
+		for (const Vec2Int& dir : Vec2Int::CardinalDirections())
 		{
-			Point2 neighbour = current.first + dir;
+			Vec2Int neighbour = current.first + dir;
 			if (room(neighbour) == 0)
 			{
 				assert((current.second + 1) <= 127);
@@ -230,14 +231,14 @@ static map<pair<char, Edge>, vector<pair<Edge, int64_t>>> ComputeMundaneWorkshop
 static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, char roomId, Edge enterFrom,
 	const map<pair<char, Edge>, vector<pair<Edge, int64_t>>>& previousLayerSteps)
 {
-	const ArrayMap2D& room = *w.RecursiveRooms.at(roomId);
+	const uArrayMap2D& room = *w.RecursiveRooms.at(roomId);
 
-	const Point2 startTile = EdgeEntry(room, enterFrom);
+	const Vec2Int startTile = EdgeEntry(room, enterFrom);
 
-	vector<tuple<int64_t, Edge, Point2>> queue;
+	vector<tuple<int64_t, Edge, Vec2Int>> queue;
 	queue.push_back({ 0, enterFrom, startTile });
 
-	auto enqueue = [&](const tuple<int64_t, Edge, Point2>& s)
+	auto enqueue = [&](const tuple<int64_t, Edge, Vec2Int>& s)
 		{
 			queue.push_back(s);
 			ranges::push_heap(queue);
@@ -245,18 +246,18 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 
 	auto dequeue = [&]()
 		{
-			tuple<int64_t, Edge, Point2> s = queue[0];
+			tuple<int64_t, Edge, Vec2Int> s = queue[0];
 			ranges::pop_heap(queue);
 			queue.pop_back();
 			return s;
 		};
 
-	map<pair<Edge, Point2>, int64_t> steps;
+	map<pair<Edge, Vec2Int>, int64_t> steps;
 	while (queue.size() > 0)
 	{
-		const tuple<int64_t, Edge, Point2> current = dequeue();
+		const tuple<int64_t, Edge, Vec2Int> current = dequeue();
 
-		const pair<Edge, Point2> currentKey{ get<1>(current), get<2>(current) };
+		const pair<Edge, Vec2Int> currentKey{ get<1>(current), get<2>(current) };
 		int64_t currentSteps = -get<0>(current);
 		if (steps.contains(currentKey) && steps.at(currentKey) <= currentSteps)
 			continue;
@@ -269,11 +270,11 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 
 		for (const pair<Edge, int64_t>& exit : previousLayerSteps.at({ currentTile, currentKey.first }))
 		{
-			Point2 neighbourPosition = currentKey.second + DirectionOfExit(exit.first);
+			Vec2Int neighbourPosition = currentKey.second + DirectionOfExit(exit.first);
 
 			Edge neighbourEntry = OppositeEdge(exit.first);
 			int64_t neighbourSteps = currentSteps + exit.second;
-			const pair<Edge, Point2> neighbourKey{ neighbourEntry, neighbourPosition };
+			const pair<Edge, Vec2Int> neighbourKey{ neighbourEntry, neighbourPosition };
 			if ((steps.contains(neighbourKey) == false) || (steps.at(neighbourKey) > neighbourSteps))
 			{
 				enqueue({ -neighbourSteps, neighbourEntry, neighbourPosition });
@@ -287,7 +288,7 @@ static vector<pair<Edge, int64_t>> ComputeRecursiveRoomSteps(const Workshop& w, 
 		if (e == enterFrom)
 			continue;
 
-		pair<Edge, Point2> exitKey{ OppositeEdge(e), EdgeExit(room, e) };
+		pair<Edge, Vec2Int> exitKey{ OppositeEdge(e), EdgeExit(room, e) };
 		if (steps.contains(exitKey))
 		{
 			validExits.push_back({ e, steps.at(exitKey) });
@@ -310,16 +311,9 @@ static map<pair<char, Edge>, vector<pair<Edge, int64_t>>> ComputeRecursiveWorksh
 	return ret;
 }
 
-static void Puzzle12_A(const string& filename)
+void Puzzle12_A_2026()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<string> lines = ReadAllLines(input);
-	lines.push_back({});
-
-	Workshop w = ParseWorkshop(lines);
+	Workshop w = ParseWorkshop();
 	map<pair<char, Edge>, vector<pair<Edge, int64_t>>> currentSteps = ComputeMundaneWorkshopSteps(w);
 
 	for (size_t i = 0; i <= 8; i++)
@@ -336,15 +330,7 @@ static void Puzzle12_A(const string& filename)
 			answer = exit.second - 1;
         }
     }
-	
-	printf("[2026] Puzzle12_A: %" PRId64 "\n", answer);
-}
 
-void Puzzle12_A_2026()
-{
-	Puzzle12_A(R"(.\AoCInput\2026\Puzzle12.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 12, 1, answer);
 }
 
