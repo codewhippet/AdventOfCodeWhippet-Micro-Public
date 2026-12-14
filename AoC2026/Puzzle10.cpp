@@ -139,7 +139,6 @@ static void ParseMultiRegion(const string& input, MultiRegion* region)
 	region->NumRobots = startIndex;
 }
 
-
 static void CompressState(const UncompressedState& src, CompressedState* dst)
 {
 	for (size_t i = 0; i < src.Positions.size(); i++)
@@ -180,19 +179,45 @@ static void GetNeighbours(const UncompressedState& current, const MultiRegion& r
 	}
 }
 
-int32_t Heuristic(const UncompressedState& from, const MultiRegion& region)
+static void BuildHeuristicData(const MultiRegion& region, vector<int16_t>* buffer, ArrayWrapper2D<int16_t>* distances)
 {
-	(void)from;
-	(void)region;
+	buffer->resize(region.Maze.GetWidth() * region.Maze.GetHeight());
+	ranges::fill(*buffer, int16_t(-1));
+	*distances = ArrayWrapper2D<int16_t>(buffer->data(), region.Maze.GetWidth(), region.Maze.GetHeight()); // Terrible, improve
 
-	MaxValue<int32_t> manhattanMax;
+	for (size_t robotIndex = 0; robotIndex < region.NumRobots; robotIndex++)
+	{
+		vector<pair<Vec2Int, int16_t>> queue;
+		queue.push_back({ region.EndingPositions.Positions[robotIndex], int16_t(0) });
+		(*distances)(region.EndingPositions.Positions[robotIndex]) = 0;
+
+		for (size_t i = 0; i < queue.size(); i++)
+		{
+			pair<Vec2Int, int16_t> current = queue[i];
+			for (const Vec2Int& dir : Vec2Int::CardinalDirections())
+			{
+				Vec2Int neighbourPos = current.first + dir;
+				if ((region.Maze(neighbourPos) != '#') && ((*distances)(neighbourPos) == -1))
+				{
+					(*distances)(neighbourPos) = current.second + 1;
+					queue.push_back({ neighbourPos, static_cast<int16_t>(current.second + 1) });
+				}
+			}
+		}
+	}
+}
+
+static int32_t Heuristic(const UncompressedState& from, const MultiRegion& region, const ArrayWrapper2D<int16_t>& distances)
+{
+	MaxValue<int32_t> distanceMax;
 	for (size_t i = 0; i < region.NumRobots; i++)
 	{
-		int32_t dist = ManhattanDistance(from.Positions[i], region.EndingPositions.Positions[i]);
-		manhattanMax.Update(dist);
+		int32_t dist = distances(from.Positions[i]);
+		assert(dist >= 0);
+		distanceMax.Update(dist);
 	}
 
-	return manhattanMax;
+	return distanceMax;
 }
 
 static int32_t ShortestPath(const MultiRegion& region)
@@ -200,8 +225,12 @@ static int32_t ShortestPath(const MultiRegion& region)
 	CompressedState compressedStart;
 	CompressState(region.StartingPositions, &compressedStart);
 
+	vector<int16_t> heuristicBuffer;
+	ArrayWrapper2D<int16_t> heuristicDistances(heuristicBuffer.data(), 0, 0);
+	BuildHeuristicData(region, &heuristicBuffer, &heuristicDistances);
+
 	vector<CompressedSearchNode> priorityQueue;
-	priorityQueue.reserve(4 * 1024 * 1024);
+	priorityQueue.reserve(42 * 1024);
 	priorityQueue.push_back({ 0, compressedStart });
 
 	MaxValue<size_t> biggestQueue;
@@ -238,7 +267,9 @@ static int32_t ShortestPath(const MultiRegion& region)
 		{
 			printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
 			printf("\tgScore size [%zu]\n", gScore.size());
-			return -current.Priority;
+
+			int32_t score = gScore.at(current.State);
+			return score;
 		}
 
 		GetNeighbours(uncompressedState, region, &neighbours);
@@ -256,7 +287,7 @@ static int32_t ShortestPath(const MultiRegion& region)
 			if (existingGScore > tentativeGScore)
 			{
 				gScore[compressedNeighbour] = tentativeGScore;
-				int32_t priority = tentativeGScore + Heuristic(neighbour, region);
+				int32_t priority = tentativeGScore + Heuristic(neighbour, region, heuristicDistances);
 				enqueue({ -priority, compressedNeighbour });
 			}
 		}
