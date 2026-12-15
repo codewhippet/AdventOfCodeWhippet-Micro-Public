@@ -3217,5 +3217,192 @@
         "IO": null
       }
     }
+  },
+  "2026": {
+    "1": {
+      "1": {
+        "PC": 0.175,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 0.178,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "2": {
+      "1": {
+        "PC": 0.044,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 0.045,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "3": {
+      "1": {
+        "PC": 0.911,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 2.213,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "4": {
+      "1": {
+        "PC": 0.431,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 0.397,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "5": {
+      "1": {
+        "PC": 0.035,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 2.551,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "6": {
+      "1": {
+        "PC": 0.457,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 0.453,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "7": {
+      "1": {
+        "PC": 0.503,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 3.881,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "8": {
+      "1": {
+        "PC": 0.041,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 45.801,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "9": {
+      "1": {
+        "PC": 3.371,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 7.802,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "10": {
+      "1": {
+        "PC": 0.621,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 111.138,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "11": {
+      "1": {
+        "PC": 0.109,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      },
+      "2": {
+        "PC": 0.315,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    },
+    "12": {
+      "1": {
+        "PC": 21.93,
+        "RP2040": null,
+        "RP2350": null,
+        "RP2350_300MHz": null,
+        "IO": null
+      }
+    }
   }
 }
