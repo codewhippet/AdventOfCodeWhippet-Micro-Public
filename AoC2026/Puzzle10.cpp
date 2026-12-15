@@ -8,9 +8,9 @@ namespace Puzzle10_2026_Types
 {
 	struct Region
 	{
-		ArrayMap2D Maze;
-		vector<Point2> StartingPositions;
-		vector<Point2> EndingPositions;
+		uArrayMap2D Maze;
+		vector<Vec2Int> StartingPositions;
+		vector<Vec2Int> EndingPositions;
 	};
 
 	struct UncompressedState
@@ -102,9 +102,44 @@ struct std::hash<CompressedState>
 	}
 };
 
-static Region ParseRegion(istringstream& input)
+static char* ReadMazeData(int32_t* width, int32_t* height)
 {
-	Region r{ ReadArrayMap(input) };
+	const size_t largestDimension = 100;
+
+	int32_t dataWidth = 0;
+	int32_t dataHeight = 0;
+
+	char* roomData = static_cast<char*>(malloc(largestDimension * largestDimension));
+	char* write = roomData;
+	while (PuzzleInput::PeekChar() != '\n' && PuzzleInput::PeekChar() != EOF)
+	{
+		int32_t rowWidth = 0;
+		for (char c : Parse::ReadUntilSeen('\n'))
+		{
+			*write++ = c;
+			rowWidth++;
+		}
+		dataWidth = rowWidth;
+		dataHeight++;
+	}
+	assert((write - roomData) <= (largestDimension * largestDimension));
+	assert(dataWidth <= largestDimension);
+	assert(dataHeight <= largestDimension);
+
+	*width = dataWidth;
+	*height = dataHeight;
+	return roomData;
+}
+
+static Region ParseRegion()
+{
+	Region r;
+
+	int32_t mazeWidth = 0;
+	int32_t mazeHeight = 0;
+	char* mazeData = ReadMazeData(&mazeWidth, &mazeHeight);
+	r.Maze = uArrayMap2D(CreateArrayMap2DAllocator_Heap(), Vec2Int{ 0, 0 }, mazeWidth, mazeHeight, mazeData, '#');
+	assert((PuzzleInput::PeekChar() == '\n') || (PuzzleInput::PeekChar() == EOF));
 
 	for (const auto& p : r.Maze.Grid())
 	{
@@ -122,18 +157,18 @@ static Region ParseRegion(istringstream& input)
 	return r;
 }
 
-static int64_t SolveRobot(const Region& r, Point2 start, Point2 stop)
+static int32_t SolveRobot(const Region& r, Vec2Int start, Vec2Int stop)
 {
 	struct SearchNode
 	{
-		int64_t Steps;
-		Point2 Position;
+		int32_t Steps;
+		Vec2Int Position;
 	};
 
 	vector<SearchNode> queue;
 	queue.push_back({ 0, start });
 
-	set<Point2> queued;
+	set<Vec2Int> queued;
 	queued.insert(start);
 
 	for (size_t i = 0; i < queue.size(); i++)
@@ -142,9 +177,9 @@ static int64_t SolveRobot(const Region& r, Point2 start, Point2 stop)
 		if (current.Position == stop)
 			return current.Steps;
 
-		for (const Point2& dir : Point2::CardinalDirections())
+		for (const Vec2Int& dir : Vec2Int::CardinalDirections())
 		{
-			Point2 neighbour = current.Position + dir;
+			Vec2Int neighbour = current.Position + dir;
 			if (r.Maze(neighbour) == '#')
 				continue;
 
@@ -159,14 +194,14 @@ static int64_t SolveRobot(const Region& r, Point2 start, Point2 stop)
 	return -1;
 }
 
-static int64_t SolveIndividualRobots(const Region& r)
+static int32_t SolveIndividualRobots(const Region& r)
 {
 	assert(r.StartingPositions.size() == r.EndingPositions.size());
 
-	int64_t regionInstructions = 0;
+	int32_t regionInstructions = 0;
 	for (size_t i = 0; i < r.StartingPositions.size(); i++)
 	{
-		int64_t robotInstructions = SolveRobot(r, r.StartingPositions[i], r.EndingPositions[i]);
+		int32_t robotInstructions = SolveRobot(r, r.StartingPositions[i], r.EndingPositions[i]);
 		regionInstructions += robotInstructions;
 	}
 	return regionInstructions;
@@ -335,38 +370,6 @@ static int32_t ShortestPath(const MultiRegion& region, const PsramConfiguration&
 	return -1;
 }
 
-static void Puzzle10_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<string> lines = ReadAllLines(input);
-	lines.push_back({});
-
-	int64_t answer = 1;
-
-	string regionSource;
-	for (size_t i = 0; i < lines.size(); i++)
-	{
-		if (lines[i].empty())
-		{
-			istringstream regionInput(regionSource);
-			Region region = ParseRegion(regionInput);
-			int64_t instructions = SolveIndividualRobots(region);
-			answer *= instructions;
-			regionSource.clear();
-		}
-		else
-		{
-			regionSource += lines[i];
-			regionSource += '\n';
-		}
-	}
-
-	printf("[2026] Puzzle10_A: %" PRId64 "\n", answer);
-}
-
 static void Puzzle10_B(const string& filename)
 {
 	(void)filename;
@@ -427,9 +430,14 @@ static void Puzzle10_B(const string& filename)
 
 void Puzzle10_A_2026()
 {
-	Puzzle10_A(R"(.\AoCInput\2026\Puzzle10.txt)");
+	int64_t answer = 1;
+	while (PuzzleInput::NextLine())
+	{
+		Region region = ParseRegion();
+		int32_t instructions = SolveIndividualRobots(region);
+		answer *= instructions;
+	}
 
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 10, 1, answer);
 }
 
