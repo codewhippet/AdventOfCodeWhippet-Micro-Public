@@ -2,8 +2,6 @@
 
 using namespace std;
 
-static string dummy = R"()";
-
 namespace Puzzle10_2026_Types
 {
 	struct Region
@@ -165,11 +163,15 @@ static int32_t SolveRobot(const Region& r, Vec2Int start, Vec2Int stop)
 		Vec2Int Position;
 	};
 
+	const size_t largestQueue = 1280;
+	const uint32_t queuedHashSize = 4 * 1024;
+
 	vector<SearchNode> queue;
+	queue.reserve(largestQueue);
 	queue.push_back({ 0, start });
 
-	set<Vec2Int> queued;
-	queued.insert(start);
+	HashSet<Vec2Int> queued(queuedHashSize, {});
+	queued.Insert(start);
 
 	for (size_t i = 0; i < queue.size(); i++)
 	{
@@ -183,7 +185,7 @@ static int32_t SolveRobot(const Region& r, Vec2Int start, Vec2Int stop)
 			if (r.Maze(neighbour) == '#')
 				continue;
 
-			if (queued.insert(neighbour).second)
+			if (queued.Insert(neighbour))
 			{
 				queue.push_back({ current.Steps + 1, neighbour });
 			}
@@ -207,12 +209,13 @@ static int32_t SolveIndividualRobots(const Region& r)
 	return regionInstructions;
 }
 
-static void ParseMultiRegion(const string& input, MultiRegion* region)
+static void ParseMultiRegion(MultiRegion* region)
 {
-	PuzzleInput::FromString(input.c_str());
-
-	char* mazeMemory = (char*)malloc(128 * 128);
-	region->Maze = ReaduArrayMap_PresizedHeap(mazeMemory, 128 * 128, '#');
+	int32_t mazeWidth = 0;
+	int32_t mazeHeight = 0;
+	char* mazeData = ReadMazeData(&mazeWidth, &mazeHeight);
+	region->Maze = uArrayMap2D(CreateArrayMap2DAllocator_Heap(), Vec2Int{ 0, 0 }, mazeWidth, mazeHeight, mazeData, '#');
+	assert((PuzzleInput::PeekChar() == '\n') || (PuzzleInput::PeekChar() == EOF));
 
 	size_t startIndex = 0;
 	size_t endIndex = 0;
@@ -340,9 +343,6 @@ static int32_t ShortestPath(const MultiRegion& region, const PsramConfiguration&
 		UncompressState(current.State, &uncompressedState);
 		if (uncompressedState == region.EndingPositions)
 		{
-			//printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
-			printf("\tgScore size [%u]\n", gScore.Size());
-
 			int32_t score = gScore.At(current.State);
 			return score;
 		}
@@ -370,12 +370,21 @@ static int32_t ShortestPath(const MultiRegion& region, const PsramConfiguration&
 	return -1;
 }
 
-static void Puzzle10_B(const string& filename)
+void Puzzle10_A_2026()
 {
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
+	int64_t answer = 1;
+	while (PuzzleInput::NextLine())
+	{
+		Region region = ParseRegion();
+		int32_t instructions = SolveIndividualRobots(region);
+		answer *= instructions;
+	}
 
+	PuzzleOutput::Submit(2026, 10, 1, answer);
+}
+
+void Puzzle10_B_2026()
+{
 	const size_t psramNeeded = 8 * 1024 * 1024;
 	if (Hardware::PsramSize() < psramNeeded)
 	{
@@ -401,50 +410,14 @@ static void Puzzle10_B(const string& filename)
 
 	psram.QueueStart = gScoreEnd;
 
-	vector<string> lines = ReadAllLines(input);
-	lines.push_back({});
-
-	int64_t answer = 1;
-
-	string regionSource;
-	for (size_t i = 0; i < lines.size(); i++)
-	{
-		if (lines[i].empty())
-		{
-			MultiRegion region;
-			ParseMultiRegion(regionSource, &region);
-			int64_t instructions = ShortestPath(region, psram);
-			printf("Region for [%zu] robots solved in [%lld] steps\n", region.NumRobots, instructions);
-			answer *= instructions;
-			regionSource.clear();
-		}
-		else
-		{
-			regionSource += lines[i];
-			regionSource += '\n';
-		}
-	}
-
-	printf("[2026] Puzzle10_B: %" PRId64 "\n", answer);
-}
-
-void Puzzle10_A_2026()
-{
 	int64_t answer = 1;
 	while (PuzzleInput::NextLine())
 	{
-		Region region = ParseRegion();
-		int32_t instructions = SolveIndividualRobots(region);
+		MultiRegion region;
+		ParseMultiRegion(&region);
+		int32_t instructions = ShortestPath(region, psram);
 		answer *= instructions;
 	}
 
-	PuzzleOutput::Submit(2026, 10, 1, answer);
-}
-
-void Puzzle10_B_2026()
-{
-	Puzzle10_B(R"(.\AoCInput\2026\Puzzle10.txt)");
-
-	int32_t answer = 0;
 	PuzzleOutput::Submit(2026, 10, 2, answer);
 }
