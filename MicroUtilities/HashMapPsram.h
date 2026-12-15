@@ -4,6 +4,7 @@
 #include <span>
 #include <utility>
 #include <bit>
+#include <memory>
 #include <assert.h>
 
 template <typename KEY_TYPE, typename MAPPED_TYPE>

@@ -362,7 +362,7 @@ static int32_t ShortestPath(const MultiRegion& region, const PsramConfiguration&
 			{
 				gScore.Set(compressedNeighbour, tentativeGScore);
 				int16_t priority = tentativeGScore + Heuristic(neighbour, region, heuristicDistances);
-				priorityQueue.Enqueue({ -priority, compressedNeighbour });
+				priorityQueue.Enqueue({ static_cast<int16_t>(-priority), compressedNeighbour });
 			}
 		}
 	}
