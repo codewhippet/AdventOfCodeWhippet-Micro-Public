@@ -270,7 +270,7 @@ static int32_t ShortestPath(const MultiRegion& region)
 			return s;
 		};
 
-	HashMap<CompressedState, int16_t> gScore(256 * 1024, {}); // No robots start off at 0,0
+	HashMapPsram<CompressedState, int16_t> gScore(256 * 1024, {}); // No robots start off at 0,0
 	gScore.Set(compressedStart, 0);
 
 	const size_t maxNeighbours = 4;
@@ -351,6 +351,13 @@ static void Puzzle10_B(const string& filename)
 	(void)filename;
 	ifstream input(filename);
 	//istringstream input(dummy);
+
+	const size_t psramNeeded = sizeof(HashMapPsram<CompressedState, int16_t>::value_type) * 256 * 1024;
+	if (Hardware::PsramSize() < psramNeeded)
+	{
+		PuzzleOutput::Unsupported(2021, 23, 1);
+		return;
+	}
 
 	vector<string> lines = ReadAllLines(input);
 	lines.push_back({});
