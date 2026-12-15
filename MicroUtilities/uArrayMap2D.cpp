@@ -130,6 +130,8 @@ uArrayMap2D& uArrayMap2D::operator=(uArrayMap2D&& other) noexcept
 		assert(m_pStorage == nullptr);
 	}
 
+	m_allocator = std::move(other.m_allocator);
+
 	m_origin = other.m_origin;
 	m_width = other.m_width;
 	m_height = other.m_height;
