@@ -39,6 +39,46 @@ namespace Puzzle10_2026_Types
 		UncompressedState EndingPositions{};
 		size_t NumRobots;
 	};
+
+	struct SearchQueue
+	{
+		SearchQueue(void* memory, size_t numItems)
+			: PriorityQueue(static_cast<CompressedSearchNode*>(memory), numItems)
+			, Size(0)
+		{
+		}
+
+		void Enqueue(const CompressedSearchNode& s)
+		{
+			assert(Size < PriorityQueue.size());
+			PriorityQueue[Size++] = s;
+			ranges::push_heap(&PriorityQueue[0], &PriorityQueue[Size]);
+		}
+
+		CompressedSearchNode Dequeue()
+		{
+			assert(Size != 0);
+			CompressedSearchNode s = PriorityQueue[0];
+			ranges::pop_heap(&PriorityQueue[0], &PriorityQueue[Size]);
+			Size--;
+			return s;
+		}
+
+		bool Empty() const
+		{
+			return Size == 0;
+		}
+
+		span<CompressedSearchNode> PriorityQueue;
+		size_t Size;
+	};
+
+	struct PsramConfiguration
+	{
+		uint32_t GScoreSize;
+		void* QueueStart;
+		size_t QueueSize;
+	};
 }
 
 using namespace Puzzle10_2026_Types;
@@ -239,7 +279,7 @@ static int16_t Heuristic(const UncompressedState& from, const MultiRegion& regio
 	return distanceMax;
 }
 
-static int32_t ShortestPath(const MultiRegion& region)
+static int32_t ShortestPath(const MultiRegion& region, const PsramConfiguration& psram)
 {
 	CompressedState compressedStart;
 	CompressState(region.StartingPositions, &compressedStart);
@@ -248,29 +288,10 @@ static int32_t ShortestPath(const MultiRegion& region)
 	ArrayWrapper2D<int16_t> heuristicDistances(heuristicBuffer.data(), 0, 0);
 	BuildHeuristicData(region, &heuristicBuffer, &heuristicDistances);
 
-	vector<CompressedSearchNode> priorityQueue;
-	priorityQueue.reserve(42 * 1024);
-	priorityQueue.push_back({ 0, compressedStart });
+	SearchQueue priorityQueue(psram.QueueStart, psram.QueueSize);
+	priorityQueue.Enqueue({ 0, compressedStart });
 
-	MaxValue<size_t> biggestQueue;
-
-	auto enqueue = [&](const CompressedSearchNode& s)
-		{
-			priorityQueue.push_back(s);
-			ranges::push_heap(priorityQueue);
-
-			biggestQueue.Update(priorityQueue.size());
-		};
-
-	auto dequeue = [&]()
-		{
-			CompressedSearchNode s = priorityQueue[0];
-			ranges::pop_heap(priorityQueue);
-			priorityQueue.pop_back();
-			return s;
-		};
-
-	HashMapPsram<CompressedState, int16_t> gScore(256 * 1024, {}); // No robots start off at 0,0
+	HashMapPsram<CompressedState, int16_t> gScore(psram.GScoreSize, {}); // No robots start off at 0,0
 	gScore.Set(compressedStart, 0);
 
 	const size_t maxNeighbours = 4;
@@ -278,13 +299,13 @@ static int32_t ShortestPath(const MultiRegion& region)
 	neighbours.reserve(maxNeighbours);
 
 	UncompressedState uncompressedState;
-	while (priorityQueue.empty() == false)
+	while (priorityQueue.Empty() == false)
 	{
-		CompressedSearchNode current = dequeue();
+		CompressedSearchNode current = priorityQueue.Dequeue();
 		UncompressState(current.State, &uncompressedState);
 		if (uncompressedState == region.EndingPositions)
 		{
-			printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
+			//printf("\tBiggest queue [%zu]\n", biggestQueue.Get());
 			printf("\tgScore size [%u]\n", gScore.Size());
 
 			int32_t score = gScore.At(current.State);
@@ -306,7 +327,7 @@ static int32_t ShortestPath(const MultiRegion& region)
 			{
 				gScore.Set(compressedNeighbour, tentativeGScore);
 				int16_t priority = tentativeGScore + Heuristic(neighbour, region, heuristicDistances);
-				enqueue({ -priority, compressedNeighbour });
+				priorityQueue.Enqueue({ -priority, compressedNeighbour });
 			}
 		}
 	}
@@ -352,12 +373,30 @@ static void Puzzle10_B(const string& filename)
 	ifstream input(filename);
 	//istringstream input(dummy);
 
-	const size_t psramNeeded = sizeof(HashMapPsram<CompressedState, int16_t>::value_type) * 256 * 1024;
+	const size_t psramNeeded = 8 * 1024 * 1024;
 	if (Hardware::PsramSize() < psramNeeded)
 	{
-		PuzzleOutput::Unsupported(2021, 23, 1);
+		PuzzleOutput::Unsupported(2026, 10, 2);
 		return;
 	}
+
+	uint8_t* psramBegin = static_cast<uint8_t*>(Hardware::PsramBase());
+	uint8_t* psramEnd = psramBegin + Hardware::PsramSize();
+	(void)psramEnd;
+
+	PsramConfiguration psram;
+	psram.GScoreSize = 256 * 1024;
+	psram.QueueSize = 60 * 1000;
+
+	const size_t gScoreMemorySize = psram.GScoreSize * sizeof(HashMapPsram<CompressedState, int16_t>::value_type);
+	uint8_t* gScoreEnd = psramBegin + gScoreMemorySize;
+
+	const size_t queueMemorySize = psram.QueueSize * sizeof(CompressedSearchNode);
+	uint8_t* queueEnd = gScoreEnd + queueMemorySize;
+	assert(queueEnd <= psramEnd);
+	(void)queueEnd;
+
+	psram.QueueStart = gScoreEnd;
 
 	vector<string> lines = ReadAllLines(input);
 	lines.push_back({});
@@ -371,8 +410,8 @@ static void Puzzle10_B(const string& filename)
 		{
 			MultiRegion region;
 			ParseMultiRegion(regionSource, &region);
-			int64_t instructions = ShortestPath(region);
-			printf("Region solved in [%lld]\n", instructions);
+			int64_t instructions = ShortestPath(region, psram);
+			printf("Region for [%zu] robots solved in [%lld] steps\n", region.NumRobots, instructions);
 			answer *= instructions;
 			regionSource.clear();
 		}
