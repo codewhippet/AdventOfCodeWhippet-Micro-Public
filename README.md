@@ -21,7 +21,7 @@ This is a version of my [solution repo](https://github.com/codewhippet/AdventOfC
 * 2023 - Not started
 * 2024 - Not started
 * 2025 - Not started
-* 2026 - Placeholder
+* 2026 - Complete, not yet optimised
 
 ## Licenses
 
