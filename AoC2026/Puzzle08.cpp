@@ -32,37 +32,33 @@ static Puzzle ParsePuzzle()
 
 static int64_t ReduceIndex(int64_t seedSize, int64_t index)
 {
-	if (index <= seedSize)
-		return index;
-
-	int64_t n = index - seedSize;
-
-	// Largest triangular number less than n
-	int64_t t = 0;
-	int64_t macroBlock = 0;
-	for (int64_t i = 1; i < numeric_limits<int64_t>::max(); i++)
+	while (index > seedSize)
 	{
-		int64_t tNext = t + i;
-		if (tNext >= n)
-		{
-			macroBlock = i;
-			break;
-		}
-		t = tNext;
+		int64_t n = index - seedSize;
+
+		// Largest triangular number less than n
+		double eightTnPlusOne = static_cast<double>(((n - 1) << 3) + 1);
+		double sqrtEightTnPlusOne = sqrt(eightTnPlusOne);
+		double twoI = sqrtEightTnPlusOne - 1.0;
+
+		int64_t i = static_cast<int64_t>(twoI) >> 1;
+		int64_t t = (i * (i + 1)) >> 1;
+
+		int64_t macroBlock = i + 1;
+
+		// Index within triangular block
+		int64_t blockIndex = n - t;
+		index = (macroBlock << 1) - blockIndex;
 	}
 
-	// Index within triangular block
-	int64_t blockIndex = n - t;
-
-	int64_t parentIndex = macroBlock + macroBlock - blockIndex;
-	return ReduceIndex(seedSize, parentIndex);
+	return index;
 }
 
 void Puzzle08_A_2026()
 {
 	Puzzle p = ParsePuzzle();
 
-	const size_t requiredLength = p.Length + p.Start; // Overshoots by 1?
+	const size_t requiredLength = p.Length + p.Start;
 	vector<char> password = p.Seed;
 	password.reserve(requiredLength);
 
