@@ -2,9 +2,6 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle19_2022_Types
 {
 	enum ResourceType : int
@@ -19,291 +16,185 @@ namespace Puzzle19_2022_Types
 
 	struct Blueprint
 	{
-		int Id = -1;
-
-		int OreRobotCostsOre = -1;
-		int ClayRobotCostsOre = -1;
-		int ObsidianRobotCostsOre = -1;
-		int ObsidianRobotCostsClay = -1;
-		int GeodeRobotCostsOre = -1;
-		int GeodeRobotCostsObsidian = -1;
-
-		int MaximumOreRobots = -1;
-		int MaximumClayRobots = -1;
-		int MaximumObsidianRobots = -1;
+		int32_t Id;
+		array<array<int32_t, ResourceType::COUNT>, ResourceType::COUNT> RobotCost;
+		array<int32_t, ResourceType::COUNT> MaxRobots;
 	};
 
 	struct State
 	{
-		int TimeLeft = 0;
+		int32_t TimeLeft;
+		int32_t RobotsTried;
 
-		int OreInStock = 0;
-		int ClayInStock = 0;
-		int ObsidianInStock = 0;
-
-		int OreRobots = 0;
-		int ClayRobots = 0;
-		int ObsidianRobots = 0;
-
-		int GeodesInStock = 0;
-		int GeodeRobots = 0;
-
-		auto operator<=>(const State&) const = default;
+		array<int32_t, ResourceType::COUNT> Stock;
+		array<int32_t, ResourceType::COUNT> Robots;
 	};
+
+
 }
 
 using namespace Puzzle19_2022_Types;
 
-static vector<Blueprint> ReadBlueprints(istream &input)
+static bool ReadNextBlueprint(Blueprint* bp)
 {
-	vector<Blueprint> blueprints;
+	if (PuzzleInput::NextLine() == false)
+		return false;
 
-	for (const auto &line : ScanfEachLine<int, int, int, int, int, int, int>(input,
-		"Blueprint %d: Each ore robot costs %d ore. Each clay robot costs %d ore. Each obsidian robot costs %d ore and %d clay. Each geode robot costs %d ore and %d obsidian."))
+	bp->Id = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Ore][ResourceType::Ore] = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Clay][ResourceType::Ore] = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Obsidian][ResourceType::Ore] = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Obsidian][ResourceType::Clay] = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Geode][ResourceType::Ore] = Parse::GetInt32();
+	bp->RobotCost[ResourceType::Geode][ResourceType::Obsidian] = Parse::GetInt32();
+	Parse::DiscardExpected(" obsidian.");
+
+	for (int32_t robotType = ResourceType::Ore; robotType < ResourceType::COUNT; robotType++)
 	{
-		Blueprint b;
-
-		b.Id = get<0>(line);
-
-		b.OreRobotCostsOre = get<1>(line);
-		b.ClayRobotCostsOre = get<2>(line);
-		b.ObsidianRobotCostsOre = get<3>(line);
-		b.ObsidianRobotCostsClay = get<4>(line);
-		b.GeodeRobotCostsOre = get<5>(line);
-		b.GeodeRobotCostsObsidian = get<6>(line);
-
-		b.MaximumOreRobots = max(max(max(b.OreRobotCostsOre, b.ClayRobotCostsOre), b.ObsidianRobotCostsOre), b.GeodeRobotCostsOre);
-		b.MaximumClayRobots = b.ObsidianRobotCostsClay;
-		b.MaximumObsidianRobots = b.GeodeRobotCostsObsidian;
-
-		blueprints.push_back(b);
+		for (int32_t resourceType = ResourceType::Ore; resourceType < ResourceType::COUNT; resourceType++)
+		{
+			bp->MaxRobots[resourceType] = max(bp->RobotCost[robotType][resourceType], bp->MaxRobots[resourceType]);
+		}
 	}
 
-	return blueprints;
+	bp->MaxRobots[ResourceType::Geode] = numeric_limits<int32_t>::max();
+
+	return true;
 }
 
-static int MaxPossibleInTimeRemaining(int timeLeft)
+static int32_t MaxPossibleInTimeRemaining(int32_t timeLeft)
 {
-	int timeAfterBuild = timeLeft - 1;
+	int32_t timeAfterBuild = timeLeft - 1;
 	if (timeAfterBuild < 1)
 		return 0;
 
 	return (timeAfterBuild * (timeAfterBuild + 1)) / 2;
 }
 
-static int MaxGeodesCollected(const Blueprint& blueprint, const State& state, int maxSoFar, map<State, int>* cache)
+static int32_t MaxGeodesCollected(const Blueprint& blueprint, int32_t startingTime)
 {
-	const int minimumTimeForCache = 7;
+	vector<State> exec;
+	exec.reserve(startingTime);
 
-	if (state.TimeLeft <= 0)
 	{
-		return state.GeodesInStock;
+		State startingState = {};
+		startingState.TimeLeft = startingTime;
+		startingState.Robots[ResourceType::Ore] = 1;
+		exec.push_back(startingState);
 	}
 
-	// Check to see if we've already done the best we can
-	int currentGeodes = state.GeodesInStock;
-	int guaranteedHarvest = state.GeodeRobots * state.TimeLeft;
-	int potentialHarvest = MaxPossibleInTimeRemaining(state.TimeLeft);
-	if (maxSoFar >= (currentGeodes + guaranteedHarvest + potentialHarvest))
+	MaxValue<int32_t> maxGeodesCollected;
+	while (exec.size() > 0)
 	{
-		return maxSoFar;
-	}
+		State& current = exec.back();
 
-	if (state.TimeLeft >= minimumTimeForCache)
-	{
-		auto existingAnswer = cache->find(state);
-		if (existingAnswer != cache->end())
+		// Have we already done the best we can?
 		{
-			return existingAnswer->second;
+			int32_t currentGeodes = current.Stock[ResourceType::Geode];
+			int32_t guaranteedHarvest = current.Robots[ResourceType::Geode] * current.TimeLeft;
+			int32_t potentialHarvest = MaxPossibleInTimeRemaining(current.TimeLeft);
+
+			if (maxGeodesCollected >= (currentGeodes + guaranteedHarvest + potentialHarvest))
+			{
+				exec.pop_back();
+				continue;
+			}
+		}
+
+		if (current.RobotsTried == ResourceType::COUNT)
+		{
+			// If we've tried building everything, try building nothing
+			const int32_t geodesCollected = current.Stock[ResourceType::Geode] + (current.Robots[ResourceType::Geode] * current.TimeLeft);
+			maxGeodesCollected.Update(geodesCollected);
+
+			exec.pop_back();
+		}
+		else
+		{
+			const int32_t robotType = current.RobotsTried++;
+
+			if (current.Robots[robotType] >= blueprint.MaxRobots[robotType])
+			{
+				// Don't build more robots than we can use
+				continue;
+			}
+
+			int32_t timeToWaitForAllStock = 0;
+			for (int32_t resourceType = ResourceType::Ore; resourceType < ResourceType::COUNT; resourceType++)
+			{
+				const int32_t stockNeeded = blueprint.RobotCost[robotType][resourceType];
+				if (stockNeeded == 0)
+					continue;
+
+				if (current.Robots[resourceType] == 0)
+				{
+					timeToWaitForAllStock = 10000; // Unable to build this robot - find prettier way
+					break;
+				}
+
+				const int32_t stockInHand = current.Stock[resourceType];
+				const int32_t stockToWaitFor = max(0, stockNeeded - stockInHand);
+				const int32_t timeToWaitForResource = (stockToWaitFor + current.Robots[resourceType] - 1) / current.Robots[resourceType];
+				timeToWaitForAllStock = max(timeToWaitForAllStock, timeToWaitForResource);
+			}
+
+			const int32_t timeToWaitAndBuild = timeToWaitForAllStock + 1;
+			const int32_t timeLeft = current.TimeLeft - timeToWaitAndBuild;
+			if (timeLeft > 0) // Different base case needed?
+			{
+				State newState = current;
+				newState.RobotsTried = 0;
+				newState.TimeLeft = timeLeft;
+
+				for (int32_t resourceType = ResourceType::Ore; resourceType < ResourceType::COUNT; resourceType++)
+				{
+					newState.Stock[resourceType] += (current.Robots[resourceType] * timeToWaitAndBuild) - blueprint.RobotCost[robotType][resourceType];
+				}
+
+				newState.Robots[robotType]++;
+
+				exec.push_back(newState);
+				continue;
+			}
 		}
 	}
 
-	int maximumCollected = state.GeodesInStock;
-
-	// Can we build a geode robot?
-	if ((state.OreInStock >= blueprint.GeodeRobotCostsOre) &&
-		(state.ObsidianInStock >= blueprint.GeodeRobotCostsObsidian))
-	{
-		State newState = state;
-		newState.TimeLeft = state.TimeLeft - 1;
-
-		newState.OreInStock += state.OreRobots - blueprint.GeodeRobotCostsOre;
-		newState.ClayInStock += state.ClayRobots;
-		newState.ObsidianInStock += state.ObsidianRobots - blueprint.GeodeRobotCostsObsidian;
-		newState.GeodesInStock += state.GeodeRobots;
-
-		newState.GeodeRobots++;
-
-		int candidateMaximum = MaxGeodesCollected(blueprint, newState, maximumCollected, cache);
-		maximumCollected = max(maximumCollected, candidateMaximum);
-		//return maximumCollected;
-	}
-
-	// Can we build an obsidian robot?
-	if ((state.ObsidianRobots < blueprint.MaximumObsidianRobots) &&
-		(state.OreInStock >= blueprint.ObsidianRobotCostsOre) &&
-		(state.ClayInStock >= blueprint.ObsidianRobotCostsClay))
-	{
-		State newState = state;
-		newState.TimeLeft = state.TimeLeft - 1;
-
-		newState.OreInStock += state.OreRobots - blueprint.ObsidianRobotCostsOre;
-		newState.ClayInStock += state.ClayRobots - blueprint.ObsidianRobotCostsClay;
-		newState.ObsidianInStock += state.ObsidianRobots;
-		newState.GeodesInStock += state.GeodeRobots;
-
-		newState.ObsidianRobots++;
-
-		int candidateMaximum = MaxGeodesCollected(blueprint, newState, maximumCollected, cache);
-		maximumCollected = max(maximumCollected, candidateMaximum);
-		//return maximumCollected;
-	}
-
-	// Can we build a clay robot?
-	if ((state.ClayRobots < blueprint.MaximumClayRobots) &&
-		(state.OreInStock >= blueprint.ClayRobotCostsOre))
-	{
-		State newState = state;
-		newState.TimeLeft = state.TimeLeft - 1;
-
-		newState.OreInStock += state.OreRobots - blueprint.ClayRobotCostsOre;
-		newState.ClayInStock += state.ClayRobots;
-		newState.ObsidianInStock += state.ObsidianRobots;
-		newState.GeodesInStock += state.GeodeRobots;
-
-		newState.ClayRobots++;
-
-		int candidateMaximum = MaxGeodesCollected(blueprint, newState, maximumCollected, cache);
-		maximumCollected = max(maximumCollected, candidateMaximum);
-	}
-
-	// Can we build an ore robot?
-	if ((state.OreRobots < blueprint.MaximumOreRobots) &&
-		(state.OreInStock >= blueprint.OreRobotCostsOre))
-	{
-		State newState = state;
-		newState.TimeLeft = state.TimeLeft - 1;
-
-		newState.OreInStock += state.OreRobots - blueprint.OreRobotCostsOre;
-		newState.ClayInStock += state.ClayRobots;
-		newState.ObsidianInStock += state.ObsidianRobots;
-		newState.GeodesInStock += state.GeodeRobots;
-
-		newState.OreRobots++;
-
-		int candidateMaximum = MaxGeodesCollected(blueprint, newState, maximumCollected, cache);
-		maximumCollected = max(maximumCollected, candidateMaximum);
-	}
-
-	// Try waiting instead
-	if (state.TimeLeft > 1)
-	{
-		State newState = state;
-		newState.TimeLeft = state.TimeLeft - 1;
-
-		newState.OreInStock += state.OreRobots;
-		newState.ClayInStock += state.ClayRobots;
-		newState.ObsidianInStock += state.ObsidianRobots;
-		newState.GeodesInStock += state.GeodeRobots;
-
-		// If we've maxed out our robots, don't carry across excess stock
-		// This helps cache efficiency
-		if (newState.OreRobots == blueprint.MaximumOreRobots)
-		{
-			newState.OreInStock = blueprint.MaximumOreRobots;
-		}
-		if (newState.ClayRobots == blueprint.MaximumClayRobots)
-		{
-			newState.ClayInStock = blueprint.MaximumClayRobots;
-		}
-
-		int candidateMaximum = MaxGeodesCollected(blueprint, newState, maximumCollected, cache);
-		maximumCollected = max(maximumCollected, candidateMaximum);
-	}
-
-	if (state.TimeLeft >= minimumTimeForCache)
-	{
-		cache->insert({ state, maximumCollected });
-	}
-
-	return maximumCollected;
-}
-
-static void Puzzle19_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<Blueprint> blueprints = ReadBlueprints(input);
-
-	int64_t answer = 0;
-	for (const auto& blueprint : blueprints)
-	{
-		map<State, int> cache;
-		int maximumGeodes = MaxGeodesCollected(blueprint,
-			State{
-			.TimeLeft = 24,
-			.OreInStock = 0,
-			.ClayInStock = 0,
-			.ObsidianInStock = 0,
-			.OreRobots = 1,
-			.ClayRobots = 0,
-			.ObsidianRobots = 0
-			},
-			0,
-			&cache);
-		int qualityLevel = blueprint.Id * maximumGeodes;
-
-		answer += qualityLevel;
-	}
-
-	printf("[2022] Puzzle19_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle19_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<Blueprint> blueprints = ReadBlueprints(input) | views::take(3) | ranges::to<vector>();
-
-	int64_t answer = 1;
-	for (const auto& blueprint : blueprints)
-	{
-		map<State, int> cache;
-		int maximumGeodes = MaxGeodesCollected(blueprint,
-			State{
-			.TimeLeft = 32,
-			.OreInStock = 0,
-			.ClayInStock = 0,
-			.ObsidianInStock = 0,
-			.OreRobots = 1,
-			.ClayRobots = 0,
-			.ObsidianRobots = 0
-			},
-			0,
-			&cache);
-
-		answer *= maximumGeodes;
-	}
-
-	printf("[2022] Puzzle19_B: %" PRId64 "\n", answer);
+	return maxGeodesCollected;
 }
 
 void Puzzle19_A_2022()
 {
-	Puzzle19_A(R"(z:\AoCInput\2022\Puzzle19.txt)");
-
 	int32_t answer = 0;
+	while (true)
+	{
+		Blueprint bp = {};
+		if (ReadNextBlueprint(&bp) == false)
+			break;
+
+		int32_t maximumGeodes = MaxGeodesCollected(bp, 24);
+
+		int32_t qualityLevel = bp.Id * maximumGeodes;
+		answer += qualityLevel;
+	}
+
 	PuzzleOutput::Submit(2022, 19, 1, answer);
 }
 
 void Puzzle19_B_2022()
 {
-	Puzzle19_B(R"(z:\AoCInput\2022\Puzzle19.txt)");
+	const size_t maxBlueprintsToCheck = 3;
 
-	int32_t answer = 0;
+	int32_t answer = 1;
+	for (size_t i = 0; i < maxBlueprintsToCheck; i++)
+	{
+		Blueprint bp = {};
+		bool readBlueprint = ReadNextBlueprint(&bp);
+		assert(readBlueprint);
+		(void)readBlueprint;
+
+		int32_t maximumGeodes = MaxGeodesCollected(bp, 32);
+		answer *= maximumGeodes;
+	}
+
 	PuzzleOutput::Submit(2022, 19, 2, answer);
 }
