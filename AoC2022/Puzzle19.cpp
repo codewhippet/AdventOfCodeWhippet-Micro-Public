@@ -29,8 +29,6 @@ namespace Puzzle19_2022_Types
 		array<int32_t, ResourceType::COUNT> Stock;
 		array<int32_t, ResourceType::COUNT> Robots;
 	};
-
-
 }
 
 using namespace Puzzle19_2022_Types;
