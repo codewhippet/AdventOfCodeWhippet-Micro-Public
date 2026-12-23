@@ -120,6 +120,7 @@ static int32_t MaxGeodesCollected(const Blueprint& blueprint, int32_t startingTi
 			}
 
 			int32_t timeToWaitForAllStock = 0;
+			bool ableToBuild = true;
 			for (int32_t resourceType = ResourceType::Ore; resourceType < ResourceType::COUNT; resourceType++)
 			{
 				const int32_t stockNeeded = blueprint.RobotCost[robotType][resourceType];
@@ -128,7 +129,7 @@ static int32_t MaxGeodesCollected(const Blueprint& blueprint, int32_t startingTi
 
 				if (current.Robots[resourceType] == 0)
 				{
-					timeToWaitForAllStock = 10000; // Unable to build this robot - find prettier way
+					ableToBuild = false;
 					break;
 				}
 
@@ -138,9 +139,12 @@ static int32_t MaxGeodesCollected(const Blueprint& blueprint, int32_t startingTi
 				timeToWaitForAllStock = max(timeToWaitForAllStock, timeToWaitForResource);
 			}
 
+			if (ableToBuild == false)
+				continue;
+
 			const int32_t timeToWaitAndBuild = timeToWaitForAllStock + 1;
 			const int32_t timeLeft = current.TimeLeft - timeToWaitAndBuild;
-			if (timeLeft > 0) // Different base case needed?
+			if (timeLeft > 0)
 			{
 				State newState = current;
 				newState.RobotsTried = 0;
