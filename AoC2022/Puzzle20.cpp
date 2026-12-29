@@ -2,159 +2,152 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle20_2022_Types
 {
-	struct Node
+	struct NewNode
 	{
-		int64_t Value = 0;
+		int32_t Value = 0;
 
-		Node *Prev = nullptr;
-		Node *Next = nullptr;
-
-		void Detach()
-		{
-			Prev->Next = Next;
-			Next->Prev = Prev;
-
-			Prev = nullptr;
-			Next = nullptr;
-		}
-
-		void InsertAfter(Node* after)
-		{
-			Prev = after;
-			Next = after->Next;
-
-			Prev->Next = this;
-			Next->Prev = this;
-		}
-
-		void InsertBefore(Node* before)
-		{
-			Prev = before->Prev;
-			Next = before;
-
-			Prev->Next = this;
-			Next->Prev = this;
-		}
+		int32_t Prev = -1;
+		int32_t Next = -1;
 	};
 }
 
 using namespace Puzzle20_2022_Types;
 
-static void ReadFile(istream& input, vector<Node> *file)
+static vector<NewNode> ReadFile()
 {
-	ranges::copy(ScanfEachLine<int64_t>(input, "%lld") | views::transform([](const auto &line) { return Node{ .Value = get<0>(line) }; }), back_inserter(*file));
-	for (size_t i = 0; i < file->size(); i++)
+	const size_t expectedFileSize = 5000;
+	vector<NewNode> file;
+	file.reserve(expectedFileSize);
+
+	while (PuzzleInput::NextLine())
 	{
-		(*file)[i].Next = &(*file)[(i + 1) % file->size()];
-		(*file)[i].Prev = &(*file)[(i + file->size() - 1) % file->size()];
+		int32_t nodeIndex = static_cast<int32_t>(file.size());
+
+		NewNode node;
+		node.Value = Parse::GetInt32();
+		node.Prev = nodeIndex - 1;
+		node.Next = nodeIndex + 1;
+
+		file.push_back(node);
 	}
+
+	file.front().Prev = static_cast<int32_t>(file.size() - 1);
+	file.back().Next = 0;
+
+	return file;
 }
 
-static int64_t GetFileSum(const vector<Node>& file)
+static int32_t GetFileSum(vector<NewNode>* file)
 {
-	Node zero = *ranges::find_if(file, [](const Node& n) { return n.Value == 0; });
-	const Node* ith = &zero;
+	const int32_t zeroIndex = static_cast<int32_t>(distance(file->begin(), ranges::find_if(*file, [](const NewNode& n) { return n.Value == 0; })));
+	int32_t ith = zeroIndex;
 
-	int64_t sum = 0;
-	for (int64_t i = 0; i < 3001; i++)
+	int32_t sum = 0;
+	for (int32_t i = 0; i < 3001; i++)
 	{
 		if ((i == 1000) || (i == 2000) || (i == 3000))
 		{
-			sum += ith->Value;
+			sum += (*file)[ith].Value;
 		}
 
-		ith = ith->Next;
+		ith = (*file)[ith].Next;
 	}
 	return sum;
 }
 
-static void Mix(vector<Node> *file)
+static void Detach(int32_t nodeId, vector<NewNode>* nodes)
 {
-	for (size_t nodeIndex = 0; nodeIndex < file->size(); nodeIndex++)
+	NewNode* thisNode = &(*nodes)[nodeId];
+
+	(*nodes)[thisNode->Prev].Next = thisNode->Next;
+	(*nodes)[thisNode->Next].Prev = thisNode->Prev;
+
+	thisNode->Prev = -1;
+	thisNode->Next = -1;
+}
+
+static void InsertAfter(int32_t nodeId, vector<NewNode>* nodes, int32_t prevNode)
+{
+	NewNode* thisNode = &(*nodes)[nodeId];
+
+	thisNode->Prev = prevNode;
+	thisNode->Next = (*nodes)[prevNode].Next;
+
+	(*nodes)[thisNode->Prev].Next = nodeId;
+	(*nodes)[thisNode->Next].Prev = nodeId;
+}
+
+static void InsertBefore(int32_t nodeId, vector<NewNode>* nodes, int32_t nextNode)
+{
+	NewNode* thisNode = &(*nodes)[nodeId];
+
+	thisNode->Prev = (*nodes)[nextNode].Prev;
+	thisNode->Next = nextNode;
+
+	(*nodes)[thisNode->Prev].Next = nodeId;
+	(*nodes)[thisNode->Next].Prev = nodeId;
+}
+
+static void Mix(vector<NewNode> *file, int32_t scale)
+{
+	for (int32_t nodeIndex = 0; nodeIndex < static_cast<int32_t>(file->size()); nodeIndex++)
 	{
-		Node *current = &(*file)[nodeIndex];
+		NewNode *current = &(*file)[nodeIndex];
 		if (current->Value > 0)
 		{
-			Node *insertBefore = current->Next;
-			current->Detach();
+			int32_t insertBefore = current->Next;
+			Detach(nodeIndex, file);
 
-			int64_t rotateBy = current->Value % (file->size() - 1);
-			for (int64_t n = 0; n < rotateBy; n++)
+			int32_t rotateBy = (current->Value * scale) % (file->size() - 1);
+			for (int32_t n = 0; n < rotateBy; n++)
 			{
-				insertBefore = insertBefore->Next;
+				insertBefore = (*file)[insertBefore].Next;
 			}
-			assert(insertBefore != current);
+			assert(insertBefore != nodeIndex);
 
-			current->InsertBefore(insertBefore);
+			InsertBefore(nodeIndex, file, insertBefore);
 		}
 		else if (current->Value < 0)
 		{
-			Node *insertAfter = current->Prev;
-			current->Detach();
+			int32_t insertAfter = current->Prev;
+			Detach(nodeIndex, file);
 
-			int64_t rotateBy = -current->Value % (file->size() - 1);
-			for (int64_t n = 0; n < rotateBy; n++)
+			int32_t rotateBy = (-current->Value * scale) % (file->size() - 1);
+			for (int32_t n = 0; n < rotateBy; n++)
 			{
-				insertAfter = insertAfter->Prev;
+				insertAfter = (*file)[insertAfter].Prev;
 			}
-			assert(insertAfter != current);
+			assert(insertAfter != nodeIndex);
 
-			current->InsertAfter(insertAfter);
+			InsertAfter(nodeIndex, file, insertAfter);
 		}
 	}
-}
-
-static void Puzzle20_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<Node> file;
-	ReadFile(input, &file);
-
-	Mix(&file);
-	int64_t answer = GetFileSum(file);
-
-	printf("[2022] Puzzle20_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle20_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	vector<Node> file;
-	ReadFile(input, &file);
-	ranges::for_each(file, [](Node &n) { n.Value *= 811589153ll; });
-
-	for (int i = 0; i < 10; i++)
-	{
-		Mix(&file);
-	}
-	int64_t answer = GetFileSum(file);
-
-	printf("[2022] Puzzle20_B: %" PRId64 "\n", answer);
 }
 
 void Puzzle20_A_2022()
 {
-	Puzzle20_A(R"(z:\AoCInput\2022\Puzzle20.txt)");
+	vector<NewNode> file = ReadFile();
 
-	int32_t answer = 0;
+	Mix(&file, 1);
+	int32_t answer = GetFileSum(&file);
+
 	PuzzleOutput::Submit(2022, 20, 1, answer);
 }
 
 void Puzzle20_B_2022()
 {
-	Puzzle20_B(R"(z:\AoCInput\2022\Puzzle20.txt)");
+	vector<NewNode> file = ReadFile();
 
-	int32_t answer = 0;
+	const int64_t puzzleScale = 811589153ll;
+	const int32_t mixScale = static_cast<int32_t>(puzzleScale % (file.size() - 1));
+
+	for (size_t i = 0; i < 10; i++)
+	{
+		Mix(&file, mixScale);
+	}
+	int64_t answer = GetFileSum(&file) * puzzleScale;
+
 	PuzzleOutput::Submit(2022, 20, 2, answer);
 }
