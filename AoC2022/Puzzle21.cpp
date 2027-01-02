@@ -2,185 +2,211 @@
 
 using namespace std;
 
-static string_view dummy =
-R"()";
-
 namespace Puzzle21_2022_Types
 {
-	struct Monkey
-	{
-		string Name;
-		string A;
-		string B;
-		char Operation;
-	};
-
 	struct Polynomial
 	{
-		map<int, double> Coefficients;
+		double C0 = 0.0;
+		double C1 = 0.0;
+	};
+
+	struct Monkey
+	{
+		Polynomial Value;
+		int32_t A = -1;
+		int32_t B = -1;
+		int32_t Unlocks = -1;
+		char Operation = '\0';
+		int8_t WaitingFor = 0;
 	};
 
 	Polynomial operator+(const Polynomial& a, const Polynomial& b)
 	{
 		Polynomial result = a;
-		for (const auto& bCoeff : b.Coefficients)
-		{
-			result.Coefficients[bCoeff.first] += bCoeff.second;
-		}
+
+		result.C0 = a.C0 + b.C0;
+		result.C1 = a.C1 + b.C1;
+
 		return result;
 	}
 
 	Polynomial operator-(const Polynomial& a, const Polynomial& b)
 	{
 		Polynomial result = a;
-		for (const auto& bCoeff : b.Coefficients)
-		{
-			result.Coefficients[bCoeff.first] -= bCoeff.second;
-		}
+
+		result.C0 = a.C0 - b.C0;
+		result.C1 = a.C1 - b.C1;
+
 		return result;
 	}
 
 	Polynomial operator*(const Polynomial& a, const Polynomial& b)
 	{
 		Polynomial result;
-		for (const auto& aCoeff : a.Coefficients)
-		{
-			for (const auto& bCoeff : b.Coefficients)
-			{
-				result.Coefficients[aCoeff.first + bCoeff.first] += aCoeff.second * bCoeff.second;
-			}
-		}
+
+		assert((a.C1 == 0.0) || (b.C1 == 0.0));
+
+		result.C0 = a.C0 * b.C0;
+		result.C1 = (a.C0 * b.C1) + (a.C1 * b.C0);
+
 		return result;
 	}
 
 	Polynomial operator/(const Polynomial& a, const Polynomial& b)
 	{
 		Polynomial result;
-		for (const auto& aCoeff : a.Coefficients)
+
+		if (b.C0 != 0.0)
 		{
-			for (const auto& bCoeff : b.Coefficients)
-			{
-				result.Coefficients[aCoeff.first - bCoeff.first] += aCoeff.second / bCoeff.second;
-			}
+			result.C0 += a.C0 / b.C0;
+			result.C1 += a.C1 / b.C0;
 		}
+
+		if (b.C1 != 0.0)
+		{
+			result.C0 += a.C1 / b.C1;
+		}
+
 		return result;
 	}
 }
 
 using namespace Puzzle21_2022_Types;
 
-static pair<map<string, Monkey>, map<string, Polynomial>> ReadPuzzle(istream& input)
+static int32_t NameToId(const char* name)
 {
-	map<string, Monkey> monkeys;
-	map<string, Polynomial> results;
-
-	const regex monkeyRule{ R"((\w+): (\w+) (.) (\w+))" };
-	const regex monkeyAtom{ R"((\w+): (\d+))" };
-	for (const auto& line : ReadEachLine(input))
+	int32_t id = 0;
+	for (const char* c = name; *c; c++)
 	{
-		smatch m;
-		if (regex_match(line, m, monkeyRule))
+		id = (id * 26) + (*c - 'a');
+	}
+	return id;
+}
+
+static int32_t ReadId()
+{
+	int32_t id = 0;
+	while (isalpha(PuzzleInput::PeekChar()))
+	{
+		id = (id * 26) + (PuzzleInput::GetChar() - 'a');
+	}
+	return id;
+}
+
+static void ReadPuzzle(HashMap<int32_t, Monkey>* monkeys)
+{
+	while (PuzzleInput::NextLine())
+	{
+		int32_t monkeyName = ReadId();
+		Parse::DiscardExpected(": ");
+
+		Monkey& monkey = (*monkeys)[monkeyName];
+		if (isdigit(PuzzleInput::PeekChar()))
 		{
-			Monkey monkey;
-			monkey.Name = m[1].str();
-			monkey.A = m[2].str();
-			monkey.Operation = m[3].str()[0];
-			monkey.B = m[4].str();
-			monkeys.insert({ monkey.Name, monkey });
+			monkey.Value.C0 = Parse::GetInt32();
 		}
-		else if (regex_match(line, m, monkeyAtom))
+		else
 		{
-			Polynomial p;
-			p.Coefficients[0] = (double)Utils::ToNumber(m[2]);
-			results.insert({ m[1].str(), p });
+			monkey.A = ReadId();
+			Parse::DiscardExpected(" ");
+			monkey.Operation = static_cast<char>(PuzzleInput::GetChar());
+			Parse::DiscardExpected(" ");
+			monkey.B = ReadId();
+			monkey.WaitingFor = 2;
+			assert((*monkeys)[monkey.A].Unlocks == -1);
+			assert((*monkeys)[monkey.B].Unlocks == -1);
+			(*monkeys)[monkey.A].Unlocks = monkeyName;
+			(*monkeys)[monkey.B].Unlocks = monkeyName;
 		}
 	}
-
-	return { monkeys, results };
 }
 
-static Polynomial Evaluate(const string& monkeyName, const map<string, Monkey>& monkeys, map<string, Polynomial>* results)
+static void EvaluateMonkeys(HashMap<int32_t, Monkey>* monkeyPtr)
 {
-	const auto& existingAnswer = results->find(monkeyName);
-	if (existingAnswer != results->end())
+	HashMap<int32_t, Monkey>& monkeys = *monkeyPtr;
+
+	const size_t maxEvalQueue = 2 * 1024;
+	vector<int32_t> queue;
+	queue.reserve(maxEvalQueue);
+
+	ranges::copy(monkeys
+		| views::filter([](const auto& p)
+			{
+				return p.second.WaitingFor == 0;
+			})
+		| views::keys,
+		back_inserter(queue));
+
+	while (queue.size() > 0)
 	{
-		return existingAnswer->second;
+		int32_t monkeyName = queue.back();
+		Monkey& thisMonkey = monkeys.At(monkeyName);
+		queue.pop_back();
+
+		if (thisMonkey.Operation != '\0')
+		{
+			const Polynomial& aValue = monkeys.At(thisMonkey.A).Value;
+			const Polynomial& bValue = monkeys.At(thisMonkey.B).Value;
+
+			Polynomial result;
+			switch (thisMonkey.Operation)
+			{
+			case '+':
+				result = aValue + bValue;
+				break;
+			case '-':
+				result = aValue - bValue;
+				break;
+			case '*':
+				result = aValue * bValue;
+				break;
+			case '/':
+				result = aValue / bValue;
+				break;
+			}
+
+			monkeys[monkeyName].Value = result;
+		}
+
+		if (thisMonkey.Unlocks != -1)
+		{
+			int32_t unlock = thisMonkey.Unlocks;
+			if (--monkeys.At(unlock).WaitingFor == 0)
+			{
+				queue.push_back(unlock);
+			}
+		}
 	}
-
-	const Monkey& thisMonkey = monkeys.at(monkeyName);
-	Polynomial aValue = Evaluate(thisMonkey.A, monkeys, results);
-	Polynomial bValue = Evaluate(thisMonkey.B, monkeys, results);
-
-	Polynomial result;
-	switch (thisMonkey.Operation)
-	{
-	case '+':
-		result = aValue + bValue;
-		break;
-	case '-':
-		result = aValue - bValue;
-		break;
-	case '*':
-		result = aValue * bValue;
-		break;
-	case '/':
-		result = aValue / bValue;
-		break;
-	}
-
-	results->insert({ monkeyName, result });
-
-	return result;
-}
-
-static void Puzzle21_A(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	auto [monkeys, results] = ReadPuzzle(input);
-
-	Polynomial rootValue = Evaluate("root", monkeys, &results);
-	assert(rootValue.Coefficients.size() == 1);
-	assert(rootValue.Coefficients.contains(0));
-
-	int64_t answer = (int64_t)rootValue.Coefficients.at(0);
-
-	printf("[2022] Puzzle21_A: %" PRId64 "\n", answer);
-}
-
-static void Puzzle21_B(const string& filename)
-{
-	(void)filename;
-	ifstream input(filename);
-	//istringstream input(dummy);
-
-	auto [monkeys, results] = ReadPuzzle(input);
-	results["humn"] = Polynomial{ .Coefficients{ { 1, 1.0 } } };
-
-	Polynomial rootValue = Evaluate("root", monkeys, &results);
-
-	Polynomial aValue = results.at(monkeys["root"].A);
-	Polynomial bValue = results.at(monkeys["root"].B);
-
-	int64_t answer = (int64_t)((aValue.Coefficients[0] - bValue.Coefficients[0]) / (bValue.Coefficients[1] - aValue.Coefficients[1]));
-
-	printf("[2022] Puzzle21_B: %" PRId64 "\n", answer);
 }
 
 void Puzzle21_A_2022()
 {
-	Puzzle21_A(R"(z:\AoCInput\2022\Puzzle21.txt)");
+	const size_t monkeyMapSize = 4 * 1024;
+	HashMap<int32_t, Monkey> monkeys(monkeyMapSize, -1);
+	ReadPuzzle(&monkeys);
 
-	int32_t answer = 0;
+	EvaluateMonkeys(&monkeys);
+
+	const Polynomial& rootValue = monkeys.At(NameToId("root")).Value;
+	int64_t answer = (int64_t)rootValue.C0;
+
 	PuzzleOutput::Submit(2022, 21, 1, answer);
 }
 
 void Puzzle21_B_2022()
 {
-	Puzzle21_B(R"(z:\AoCInput\2022\Puzzle21.txt)");
+	const size_t monkeyMapSize = 4 * 1024;
+	HashMap<int32_t, Monkey> monkeys(monkeyMapSize, -1);
+	ReadPuzzle(&monkeys);
 
-	int32_t answer = 0;
+	monkeys[NameToId("humn")].Value = Polynomial{ 0.0, 1.0 };
+
+	EvaluateMonkeys(&monkeys);
+
+	const Polynomial& aValue = monkeys.At(monkeys[NameToId("root")].A).Value;
+	const Polynomial& bValue = monkeys.At(monkeys[NameToId("root")].B).Value;
+
+	int64_t answer = (int64_t)((aValue.C0 - bValue.C0) / (bValue.C1 - aValue.C1));
+
 	PuzzleOutput::Submit(2022, 21, 2, answer);
 }
